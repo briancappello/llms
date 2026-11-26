@@ -1,0 +1,156 @@
+{
+ "model": "hemmingway-1.5",
+ "all": {
+  "prompts": 12,
+  "tokens": 12562,
+  "tok_s": 76.16,
+  "acc_per_draft": 1.4255,
+  "tok_per_update": 2.4255
+ },
+ "by_category": {
+  "fiction": {
+   "prompts": 4,
+   "tokens": 6517,
+   "tok_s": 68.35,
+   "acc_per_draft": 1.167,
+   "tok_per_update": 2.167
+  },
+  "nonfiction": {
+   "prompts": 4,
+   "tokens": 4173,
+   "tok_s": 83.71,
+   "acc_per_draft": 1.6594,
+   "tok_per_update": 2.6594
+  },
+  "rewrite": {
+   "prompts": 4,
+   "tokens": 1872,
+   "tok_s": 94.83,
+   "acc_per_draft": 2.1082,
+   "tok_per_update": 3.1082
+  }
+ },
+ "wall_s": 170.9,
+ "per": [
+  {
+   "id": 503787,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 2048,
+   "secs": 22.15,
+   "drafts": 700.0,
+   "draft_tokens": 2092.0,
+   "accepted": 1348.0
+  },
+  {
+   "id": 504103,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 1033,
+   "secs": 12.85,
+   "drafts": 404.0,
+   "draft_tokens": 1212.0,
+   "accepted": 628.0
+  },
+  {
+   "id": 500424,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 670,
+   "secs": 9.79,
+   "drafts": 307.0,
+   "draft_tokens": 921.0,
+   "accepted": 362.0
+  },
+  {
+   "id": 503683,
+   "source": "everyday",
+   "category": "nonfiction",
+   "tokens": 422,
+   "secs": 5.06,
+   "drafts": 157.0,
+   "draft_tokens": 471.0,
+   "accepted": 264.0
+  },
+  {
+   "id": 503886,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1044,
+   "secs": 14.94,
+   "drafts": 470.0,
+   "draft_tokens": 1402.0,
+   "accepted": 573.0
+  },
+  {
+   "id": 501327,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 31.82,
+   "drafts": 1009.0,
+   "draft_tokens": 2904.0,
+   "accepted": 1039.0
+  },
+  {
+   "id": 500867,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 28.66,
+   "drafts": 900.0,
+   "draft_tokens": 2700.0,
+   "accepted": 1147.0
+  },
+  {
+   "id": 502709,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1377,
+   "secs": 19.93,
+   "drafts": 627.0,
+   "draft_tokens": 1881.0,
+   "accepted": 749.0
+  },
+  {
+   "id": 503933,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 536,
+   "secs": 5.51,
+   "drafts": 169.0,
+   "draft_tokens": 507.0,
+   "accepted": 366.0
+  },
+  {
+   "id": 501693,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 760,
+   "secs": 7.97,
+   "drafts": 243.0,
+   "draft_tokens": 729.0,
+   "accepted": 516.0
+  },
+  {
+   "id": 500141,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 522,
+   "secs": 5.6,
+   "drafts": 172.0,
+   "draft_tokens": 516.0,
+   "accepted": 349.0
+  },
+  {
+   "id": 501948,
+   "source": "no_robots_rewrite",
+   "category": "rewrite",
+   "tokens": 54,
+   "secs": 0.66,
+   "drafts": 17.0,
+   "draft_tokens": 51.0,
+   "accepted": 36.0
+  }
+ ]
+}

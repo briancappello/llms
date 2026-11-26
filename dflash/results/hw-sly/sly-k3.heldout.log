@@ -1,0 +1,7 @@
+20/60 17605 tok, 74.1 tok/s, tok/update 2.835
+40/60 38074 tok, 74.3 tok/s, tok/update 2.840
+60/60 57040 tok, 74.4 tok/s, tok/update 2.846
+RESULT {"prompts": 60, "tokens": 57040, "tok_s": 74.42, "acc_per_draft": 1.8459, "tok_per_update": 2.8459}
+  fiction        {"prompts": 27, "tokens": 33871, "tok_s": 73.75, "acc_per_draft": 1.8134, "tok_per_update": 2.8134}
+  nonfiction     {"prompts": 24, "tokens": 14967, "tok_s": 69.87, "acc_per_draft": 1.6751, "tok_per_update": 2.6751}
+  rewrite        {"prompts": 9, "tokens": 8202, "tok_s": 88.17, "acc_per_draft": 2.4051, "tok_per_update": 3.4051}

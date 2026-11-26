@@ -1,0 +1,439 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I fleet: 1 model(s) on card(s) 0; each card keeps 8 hardware queue(s) ready (328.00 MiB of a card), an offload leaves 4; 1 load now, the rest on demand
+I model hemmingway-1.5: loading on card(s) 0
+I model: qwen35  arch=qwen35  quant=w8a8_fwht128  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I kernel libraries on the search path that --kernels (or RADIANCE_KERNELS) does not name, and so not loaded: glm, libavx, libref
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 38 ms, 26.11 MiB
+I speculation: depth 3, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I chained launches: on -- the model's plugin measured a gain with them; their packets take no acquire from the packet processor
+I control vectors: not loaded (no --control-vector); a request that asks for one is refused
+I sampler: 248320-token vocabulary (248320 this rank), 16 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 41 of 1175 declared ops have no host kernel (embed_lookup, rope_table, rmsnorm_had_quant_i8g, gemm_nt_q, gemm_nt, gdn_conv_prep, gdn_kkt_solve, gdn_chunk_scan, gdn_gated_rmsnorm, gdn_conv_update, gdn_recurrent_update, gdn_conv_recurrent_update_had, had_quant_act_i8g, gated_had_quant_i8g, gemm_nt_q_gated, qk_norm_rope_gate, and 25 more). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1175 ops, 1013 weights, 63 buffers, 4 KV groups
+I speculation: 'mtp' drafts 3 token(s) a step in 3 serial pass(es); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_w8a8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (615.73 MiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 38% of the worst case (4 sequences all at 262144 tokens), 1.5 full-length sessions; a larger --host-pool-mib gives the cache more
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held         2.86 GiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   900.27 MiB   computed from the buffer plan
+  step staging         4.34 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues    266.04 MiB   3 a card at 35.35 MiB each, measured: the engine's streams
+  expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+  --gpu-headroom-mib 512.00 MiB   left unclaimed on purpose
+  ------------------------------
+  claimable           27.34 GiB
+  static weights      13.13 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             14.21 GiB   no lender: the experts first, the cache at least one full-length sequence
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache          14.21 GiB   100% of it -- 38% backing of the 4 x 262144 worst case: 1.5 full-length
+                                  sessions. With prefix caching a finished sequence's blocks stay held
+                                  for reuse, so the demand is live sessions, not running requests
+  ==============================
+  vram_weights        13.13 GiB   static + experts
+  vram_kv             14.21 GiB   the cache's share
+  unclaimed          512.61 MiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+W device: the pinned range 0x7fe9c0600000 (616.00 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+I pools:
+vram_weights    13.13 GiB budget,        0 B used,  13.13 GiB free
+vram_kv         14.21 GiB budget,        0 B used,  14.21 GiB free
+host_pool      616.00 MiB budget,        0 B used, 616.00 MiB free
+
+I placement: 'token_embd.weight' (615.73 MiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow, up to 0 more kept free out of a loan as swaps ask for them), 1 pinned pool slots, 13.13 GiB static vram
+I load: rank 0, mover took 13.13 GiB, weights pool 576.00 KiB free of 13.13 GiB
+W device: the pinned range 0x7fe87f200000 (1.00 GiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe872800000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe866600000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe85be00000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe83fe00000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe83bc00000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe827e00000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe80be00000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+W device: the pinned range 0x7fe807c00000 (64.01 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+I load: 8.07 GiB of 13.74 GiB read, 3.6 GB/s, at container offset 8608493568
+I load: one pass over the container, 13.74 GiB read in 4.1 s (3.6 GB/s) for 1 rank(s); 4.0 s of that was the disk (3.7 GB/s)
+I load: 911 weight(s), 13.59 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 1.19 GiB held at most; done 4.2 s after the read began
+I load: 1013 weights, 13.74 GiB placed from 13.74 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I prefix resume: exact -- a hit resumes only where an idle server's cold prefill of the same prompt starts a chunk (every 2048 tokens) and a prompt's tail snapshot is taken where its last chunk starts, so the hit recomputes the cold run's own chunks and answers bit-identically; a turn re-prefills up to one chunk more than --prefix-resume nearest
+I checkpoint slots: auto: 40 linear-state snapshot(s) of 149.62 MiB in pinned host memory (5.84 GiB), none of it on the card; 10 a sequence for --max-num-seqs 4: geometric-backoff keeps 9 for a 262144-token session at a 2048-token interval, and one more for a running turn
+W device: the pinned range 0x7fe681e00000 (5.84 GiB) could not be locked against swap (mlock2: Cannot allocate memory)
+I kv tiers: off (no --prefix-cache-mib); a finished conversation's KV stays in VRAM until the cache evicts it
+I kv: KV layer bundles 17/48/48 (113 real layers)
+    vLLM stock    size 17 ->  7 groups, 119 slots (6 padding)
+    least-waste   size 17 ->  7 groups, 119 slots (6 padding)
+    radiance      per state kind, own pool ->  3 groups, 113 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    17 layers  block   16 tok  page 548.25 KiB    24982 blocks = 13.06 GiB  (399712 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB        8 slots =  1.12 GiB
+    kv_gdn_conv    conv    48 layers  state 5.62 MiB        4 slots = 22.50 MiB
+    pool at 0x7fe9e7000000, 14.21 GiB; groups at +0..+15256649728
+
+I prefix cache: 1 paged group(s) in 16-token entries; checkpoints every 2048 tokens (40 slots of 149.62 MiB a rank, pinned host memory), retention 'geometric-backoff'
+
+I arena: 727.62 MiB device + 172.66 MiB scratch + 0 B for the second lane = 900.27 MiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 14.21 GiB a card -- 399712 tokens of context, 1.5 sessions at 262144 -- with every block it lends the experts taken back; 1.15 GiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 14.01 GiB, of which 27.34 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I MTP coupled LIVE: 3 linear round(s), x~Q from the draft shortlist, maximal coupling at the verify; fixed-seed tokens are NOT preserved
+I card 0 settled at 755.19 MiB free, against 551.68 MiB (the 512.00 MiB --gpu-headroom-mib and 39.68 MiB kept for the step staging and for what is built on first use)
+I draft floor: 1 paged group(s), 1 prefix-cached, 0 in the window snapshot -> a hit leaves no hole
+I scheduler: --prefill-interleave auto: after a prefill chunk that leaves its prompt unfinished while other sequences decode, decode-only steps follow for up to 1.00 of the chunk step's measured time (at most 64 steps)
+I draft depth: adaptive, 1..3; a sequence stops at the first draft emitted less than 10% of the time, and the depth moves at +2% at most every 8 steps
+W device: the pinned range 0x7fe949800000 (69.48 MiB) could not be locked against swap (mlock2: Cannot allocate memory)
+I step batch: 69.47 MiB pinned staging ring + 4.34 MiB device slab a rank (4.25 MiB of it block tables), 4 KV group(s), 0 derived buffer(s)
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+I chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container, overridden by --temp --top-p --min-p --top-k)
+I chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I chat: a request naming no reasoning_effort renders as 'xhigh', the template's own default (--reasoning-effort sets another)
+I STARTUP REPORT -- radiance 2.2.0
+I CONFIGURATION -- every option not at its default, the value in force, and where it came from
+I   --model                            /home/brian/.cache/huggingface/hub/blobs/d0/d05f56d8bd70f285b1b185feb7d70b576be7daabec3233809cdbeecf88b1f1d3  [models.hemmingway-1.5.model]
+I   --kernels                          libr4d@0.5.0,spechub@0.1.0                  [server.kernels]
+I                                        the libraries named, in that order; architecture plugin qwen35_w8a8@0.1.0
+I   --tp                               1                                           [models.hemmingway-1.5.tp]
+I   --p2p                              n/a                                         [auto]
+I                                        one rank: no collective crosses a card
+I   --prefill-interleave               auto:1                                      [auto]
+I                                        decode-only steps for as long as a chunk step took while prompts prefill beside decoding sequences
+I   --max-num-seqs                     4                                           [models.hemmingway-1.5.max-num-seqs]
+I   --max-model-len                    262144                                      [models.hemmingway-1.5.max-model-len]
+I   --gpu-headroom-mib                 512                                         [memory.gpu-headroom-mib]
+I   --kv-cache-dtype                   i8                                          [models.hemmingway-1.5.kv-cache-dtype]
+I   --embedding-placement              ram                                         [auto]
+I                                        the table is 615.73 MiB a rank: pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I   --vision-tower-placement           n/a                                         [auto]
+I                                        this server declares no encoder tower
+I   --ngram-placement                  n/a                                         [auto]
+I                                        this model has no n-gram table
+I   --placement                        all_vram                                    [models.hemmingway-1.5.placement]
+I                                        as asked
+I   --checkpoint-slots                 40                                          [auto]
+I                                        10 a sequence for --max-num-seqs 4: geometric-backoff keeps 9 for a 262144-token session at a 2048-token interval, and one more for a running turn
+I   --num-speculative-tokens           3                                           [models.hemmingway-1.5.num-speculative-tokens]
+I                                        the depth the drafter in this container states as its operating point
+I   --draft-window                     adaptive                                    [models.hemmingway-1.5.draft-window]
+I   --draft-coupling                   on                                          [models.hemmingway-1.5.draft-coupling]
+I   --host                             127.0.0.1                                   [server.host]
+I   --port                             18198                                       [server.port]
+I   --served-model-name                hemmingway-1.5                              [models.hemmingway-1.5]
+I   --mm-max-patches                   0                                           [auto]
+I                                        the model carries no vision tower
+I   --temp                             1                                           [models.hemmingway-1.5.temp]
+I   --top-k                            20                                          [models.hemmingway-1.5.top-k]
+I   --top-p                            0.95                                        [models.hemmingway-1.5.top-p]
+I   --min-p                            0                                           [models.hemmingway-1.5.min-p]
+I   --max-n                            8                                           [auto]
+I                                        the larger of 8 and --max-num-seqs
+I   --max-queued-requests              32                                          [auto]
+I                                        8 x --max-num-seqs
+I   --http-threads                     32                                          [auto]
+I                                        one a hardware thread, at least 4
+I   139 options at their default (-v lists every option; /diagnostics carries them all)
+I ENVIRONMENT -- the RADIANCE_* variables set, by name; their values are not shown
+I   none
+I DERIVED -- what startup worked out that no single option states
+I   chained launches                   on
+I                                        the model's plugin measured a gain with them
+I   kernel selection                   libr4d 2564, spechub 4, spechub (host) 4 op bands
+I                                        attention:
+I                                        attn_paged -> attn_decode_h256_gqa6_i8
+I                                        attn_paged -> attn_prefill_h256_gqa6_i8
+I                                        kv_store -> kv_store_i8
+I                                        qk_norm_rope_gate -> qk_norm_rope_gate
+I                                        qk_norm_rope_gate_kv_store -> qk_norm_rope_gate_kv_store_i8
+I                                        rope -> rope_bf16
+I                                        rope_table -> rope_table_f32
+I   vram split                         weights 13.13 GiB (experts 0 B of it), KV cache 14.21 GiB, a card
+I                                        VRAM budget, per card:
+I                                          card total          31.86 GiB
+I                                          already held         2.86 GiB   measured: driver context, code objects, anything else resident
+I                                          driver drift        16.00 MiB   what that moves by after it is read: kept free
+I                                          activation arena   900.27 MiB   computed from the buffer plan
+I                                          step staging         4.34 MiB   the step batch's block tables and media staging, and the
+I                                                                          KV tiers' copy staging
+I                                          hardware queues    266.04 MiB   3 a card at 35.35 MiB each, measured: the engine's streams
+I                                          expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+I                                          --gpu-headroom-mib 512.00 MiB   left unclaimed on purpose
+I                                          ------------------------------
+I                                          claimable           27.34 GiB
+I                                          static weights      13.13 GiB   off the top: every rank's own shard, and not a share of anything
+I                                          ------------------------------
+I                                          elastic             14.21 GiB   no lender: the experts first, the cache at least one full-length sequence
+I                                            experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+I                                                                          cache took everything it could address
+I                                            kv cache          14.21 GiB   100% of it -- 38% backing of the 4 x 262144 worst case: 1.5 full-length
+I                                                                          sessions. With prefix caching a finished sequence's blocks stay held
+I                                                                          for reuse, so the demand is live sessions, not running requests
+I                                          ==============================
+I                                          vram_weights        13.13 GiB   static + experts
+I                                          vram_kv             14.21 GiB   the cache's share
+I                                          unclaimed          512.61 MiB   the headroom, the unusable above, and what MiB rounding
+I                                                                          could not place
+I   weights by tier                    VRAM 13.13 GiB, host pool 615.73 MiB, container on disk 0 B, mapped 0 B (rank 0)
+I                                        the host pool holds the 615.73 MiB the placement flags put there (the token embedding, the encoder towers, the drafter's experts) beside the weights placed in it
+I   kv cache                           14.21 GiB a card: 399712 tokens, 1.5 sessions at 262144
+I                                        1.15 GiB of it is per-sequence state; nothing is lent: it is all the cache's
+I HARDWARE
+I   host      AMD Ryzen 9 9950X3D 16-Core Processor | 16 cores, 32 threads | RAM 91.83 GiB, 68.06 GiB available | swap 91.83 GiB, 6.16 GiB used
+I   system    kernel 7.3.5-2-cachyos | Arches Linux | no container seen | cgroup memory unlimited | memlock 8.00 MiB
+I   memory    huge pages madvise (defrag defer+madvise, shmem advise) | ttm.pages_limit 45.92 GiB | pinned by this process 6.52 GiB
+I   iommu     passthrough (the display devices' IOMMU groups are of type identity)
+I   amdgpu    cwsr_enable 1 | boot parameters: transparent_hugepage=madvise amd_iommu=on iommu=pt amdgpu.noretry=0 amdgpu.cwsr_enable=1 amdgpu.gpu_recovery=1 amdgpu.halt_if_hws_hang=0
+I   cpu       governor powersave, energy preference balance_performance (amd-pstate-epp) | io_uring available
+I   runtime   HIP 7.16.0 | backend device
+I   media     decoders libavformat 63.16.100
+I   card 0000:03:00.0  rank 0 (device 0)  gfx1201 "AMD Radeon AI PRO R9700"  31.86 GiB VRAM  NUMA -1  driver amdgpu card0
+I       link   00:01.1 32.0 GT/s x16 (max 32.0 GT/s x16) -> 01:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 02:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 03:00.0 32.0 GT/s x16 (max 32.0 GT/s x16)  [read at 14% busy: a link at rest parks below its maximum]
+I       pcie   0: 2.5GT/s, x16 250Mhz | 1: 16.0GT/s, x16 616Mhz | *2: 32.0GT/s, x16 1143Mhz
+I       dma    copy lists not used: nothing streams weights onto this card
+I       power  cap 300 W (default 300 W, max 300 W) | voltage offset unknown | sclk 500-2350 MHz | mclk 96-1258 MHz | runtime pm active (control auto) | iommu group identity
+I   card 0000:74:00.0  not serving  gfx1036  2.00 GiB VRAM  NUMA -1  driver amdgpu card1
+I       link   00:08.1 16.0 GT/s x16 (max 16.0 GT/s x16) -> 74:00.0 16.0 GT/s x16 (max 16.0 GT/s x16)  [read at 0% busy: a link at rest parks below its maximum]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk 600-2200 MHz | mclk 3100-3100 MHz | runtime pm active (control on) | iommu group identity
+I FINDINGS -- 0 warnings, 2 notes
+I   note swap-in-use: 6.16 GiB of swap is in use
+I        why: a host thread that faults on a swapped page stalls the step it is part of
+I        fix: free memory, or turn swap off on a machine that only serves
+I   note cpu-governor: the CPU governor is powersave with energy preference balance_performance
+I        why: the host side of a step -- scheduling, sampling, the n-gram gather, launch bookkeeping -- is single-threaded per rank, and a core that ramps slowly shows as host gap between steps
+I        fix: cpupower frequency-set -g performance, or echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference
+I model hemmingway-1.5 serves  (/v1/completions; /v1/chat/completions with tools and reasoning)
+I model hemmingway-1.5: ready
+I model hemmingway-1.5: loaded on card(s) 0 in 6.0 s, holding 28.23 GiB a card (paging owner 1)
+I server: listening on http://127.0.0.1:18198 (32 threads, up to 96)
+I req chatcmpl-6b1fe095aeb2bb4f37a2369e chat from 127.0.0.1:33866 model=hemmingway-1.5 msgs=1 tools=0 prompt=55 tok n=1 max_tokens=64
+I recorded pass: draft pass -1 at 55 token(s) -- 28 records, 4 of the 28 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 2 at 1 token(s) -- 26 records, 4 of the 26 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 3 at 1 token(s) -- 26 records, 4 of the 26 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 4 token(s) -- 584 records, 81 of the 584 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I MTP coupled verify completed: step 1, 3 bound row(s) over request(s) [1], kernel spechub_mtp_couple_verify, domain device
+I req chatcmpl-6b1fe095aeb2bb4f37a2369e done from 127.0.0.1:33866 finish=stop prompt=55 (cache 0) gen=62 reason=58 ttft=0.08s 85.3 tok/s 0.80s
+I req chatcmpl-0c34b90ce86208dc371f68da chat from 127.0.0.1:33882 model=hemmingway-1.5 msgs=1 tools=0 prompt=147 tok n=1 max_tokens=2048
+I req chatcmpl-0c34b90ce86208dc371f68da done from 127.0.0.1:33882 finish=length prompt=147 (cache 0) gen=2048 reason=2048 ttft=0.12s 87.9 tok/s 23.40s
+I req chatcmpl-caee8773d3d5f5370d47ad17 chat from 127.0.0.1:34094 model=hemmingway-1.5 msgs=1 tools=0 prompt=117 tok n=1 max_tokens=2048
+I req chatcmpl-caee8773d3d5f5370d47ad17 done from 127.0.0.1:34094 finish=stop prompt=117 (cache 0) gen=1518 reason=742 ttft=0.12s 70.7 tok/s 21.57s
+I req chatcmpl-6554dad0b2891ec5553dfd34 chat from 127.0.0.1:37442 model=hemmingway-1.5 msgs=1 tools=0 prompt=84 tok n=1 max_tokens=2048
+I req chatcmpl-6554dad0b2891ec5553dfd34 done from 127.0.0.1:37442 finish=stop prompt=84 (cache 0) gen=670 reason=0 ttft=0.12s 69.3 tok/s 9.77s
+I req chatcmpl-8efd3e4a55d0011680888a78 chat from 127.0.0.1:60740 model=hemmingway-1.5 msgs=1 tools=0 prompt=74 tok n=1 max_tokens=2048
+I req chatcmpl-8efd3e4a55d0011680888a78 done from 127.0.0.1:60740 finish=stop prompt=74 (cache 0) gen=422 reason=339 ttft=0.12s 85.3 tok/s 5.06s
+I req chatcmpl-c61c7d6740d09337e91bd641 chat from 127.0.0.1:59062 model=hemmingway-1.5 msgs=1 tools=0 prompt=85 tok n=1 max_tokens=2048
+I req chatcmpl-c61c7d6740d09337e91bd641 done from 127.0.0.1:59062 finish=stop prompt=85 (cache 0) gen=1044 reason=186 ttft=0.12s 70.3 tok/s 14.97s
+I req chatcmpl-fedd08f27c15b878953b7588 chat from 127.0.0.1:44222 model=hemmingway-1.5 msgs=1 tools=0 prompt=366 tok n=1 max_tokens=2048
+I req chatcmpl-fedd08f27c15b878953b7588 done from 127.0.0.1:44222 finish=stop prompt=366 (cache 0) gen=536 reason=201 ttft=0.17s 100.3 tok/s 5.50s
+I req chatcmpl-173bead2782d3c48cf6f6069 chat from 127.0.0.1:44228 model=hemmingway-1.5 msgs=1 tools=0 prompt=103 tok n=1 max_tokens=2048
+I req chatcmpl-173bead2782d3c48cf6f6069 done from 127.0.0.1:44228 finish=stop prompt=103 (cache 0) gen=1024 reason=231 ttft=0.12s 72.8 tok/s 14.18s
+I req chatcmpl-20d5e619db8ff92438838f0f chat from 127.0.0.1:44278 model=hemmingway-1.5 msgs=1 tools=0 prompt=23 tok n=1 max_tokens=2048
+I req chatcmpl-20d5e619db8ff92438838f0f done from 127.0.0.1:44278 finish=stop prompt=23 (cache 0) gen=92 reason=0 ttft=0.04s 62.3 tok/s 1.50s
+I req chatcmpl-2d2e613819d67a1e4c5d204a chat from 127.0.0.1:44296 model=hemmingway-1.5 msgs=1 tools=0 prompt=140 tok n=1 max_tokens=2048
+I req chatcmpl-2d2e613819d67a1e4c5d204a done from 127.0.0.1:44296 finish=stop prompt=140 (cache 0) gen=557 reason=126 ttft=0.12s 80.6 tok/s 7.02s
+I req chatcmpl-b0ed19699df2f1d88806048a chat from 127.0.0.1:57112 model=hemmingway-1.5 msgs=1 tools=0 prompt=108 tok n=1 max_tokens=2048
+I req chatcmpl-b0ed19699df2f1d88806048a done from 127.0.0.1:57112 finish=length prompt=108 (cache 0) gen=2048 reason=2048 ttft=0.12s 64.7 tok/s 31.76s
+I req chatcmpl-976f8d2f429c720325f163c6 chat from 127.0.0.1:55352 model=hemmingway-1.5 msgs=1 tools=0 prompt=65 tok n=1 max_tokens=2048
+I req chatcmpl-976f8d2f429c720325f163c6 done from 127.0.0.1:55352 finish=stop prompt=65 (cache 0) gen=403 reason=143 ttft=0.12s 69.4 tok/s 5.91s
+I req chatcmpl-295a9fd2fdfa58dd407d68f5 chat from 127.0.0.1:55384 model=hemmingway-1.5 msgs=1 tools=0 prompt=87 tok n=1 max_tokens=2048
+I req chatcmpl-295a9fd2fdfa58dd407d68f5 done from 127.0.0.1:55384 finish=length prompt=87 (cache 0) gen=2048 reason=2048 ttft=0.12s 71.9 tok/s 28.60s
+I req chatcmpl-e931a7ebffe28c11d3964593 chat from 127.0.0.1:39648 model=hemmingway-1.5 msgs=1 tools=0 prompt=115 tok n=1 max_tokens=2048
+I req chatcmpl-e931a7ebffe28c11d3964593 done from 127.0.0.1:39648 finish=stop prompt=115 (cache 0) gen=541 reason=0 ttft=0.12s 72.5 tok/s 7.57s
+I req chatcmpl-75514ae71eafee7a1ee7aa3d chat from 127.0.0.1:47322 model=hemmingway-1.5 msgs=1 tools=0 prompt=108 tok n=1 max_tokens=2048
+I req chatcmpl-75514ae71eafee7a1ee7aa3d done from 127.0.0.1:47322 finish=stop prompt=108 (cache 0) gen=1377 reason=491 ttft=0.12s 69.2 tok/s 20.02s
+I req chatcmpl-7406b4f8d77060a213d3da89 chat from 127.0.0.1:52134 model=hemmingway-1.5 msgs=1 tools=0 prompt=70 tok n=1 max_tokens=2048
+I req chatcmpl-7406b4f8d77060a213d3da89 done from 127.0.0.1:52134 finish=stop prompt=70 (cache 0) gen=786 reason=0 ttft=0.12s 71.3 tok/s 11.13s
+I req chatcmpl-88845c5617af1c80181e6996 chat from 127.0.0.1:35672 model=hemmingway-1.5 msgs=1 tools=0 prompt=764 tok n=1 max_tokens=2048
+I req chatcmpl-88845c5617af1c80181e6996 done from 127.0.0.1:35672 finish=stop prompt=764 (cache 0) gen=760 reason=79 ttft=0.28s 98.4 tok/s 7.99s
+I req chatcmpl-3bf187585ee6e8e0dddfa61d chat from 127.0.0.1:47796 model=hemmingway-1.5 msgs=1 tools=0 prompt=111 tok n=1 max_tokens=2048
+I req chatcmpl-3bf187585ee6e8e0dddfa61d done from 127.0.0.1:47796 finish=stop prompt=111 (cache 0) gen=363 reason=0 ttft=0.12s 69.7 tok/s 5.32s
+I req chatcmpl-bd4202be3249b80f15c1d7f3 chat from 127.0.0.1:38086 model=hemmingway-1.5 msgs=1 tools=0 prompt=77 tok n=1 max_tokens=2048
+I req chatcmpl-bd4202be3249b80f15c1d7f3 done from 127.0.0.1:38086 finish=stop prompt=77 (cache 0) gen=1569 reason=956 ttft=0.12s 87.1 tok/s 18.12s
+I req chatcmpl-1b285bf3dbdb6cd14db8d16b chat from 127.0.0.1:44012 model=hemmingway-1.5 msgs=1 tools=0 prompt=80 tok n=1 max_tokens=2048
+I req chatcmpl-1b285bf3dbdb6cd14db8d16b done from 127.0.0.1:44012 finish=stop prompt=80 (cache 0) gen=1127 reason=266 ttft=0.12s 81.0 tok/s 14.02s
+I req chatcmpl-520ff59fbc33302e101d0487 chat from 127.0.0.1:60280 model=hemmingway-1.5 msgs=1 tools=0 prompt=352 tok n=1 max_tokens=2048
+I req chatcmpl-520ff59fbc33302e101d0487 done from 127.0.0.1:60280 finish=stop prompt=352 (cache 0) gen=522 reason=190 ttft=0.16s 95.8 tok/s 5.60s
+I req chatcmpl-016f3ef8c33d61dd8ef723ae chat from 127.0.0.1:33506 model=hemmingway-1.5 msgs=1 tools=0 prompt=50 tok n=1 max_tokens=2048
+I req chatcmpl-016f3ef8c33d61dd8ef723ae done from 127.0.0.1:33506 finish=stop prompt=50 (cache 0) gen=406 reason=0 ttft=0.05s 69.5 tok/s 5.88s
+I req chatcmpl-a0fa5c794e4f554adc0a02a4 chat from 127.0.0.1:33534 model=hemmingway-1.5 msgs=1 tools=0 prompt=98 tok n=1 max_tokens=2048
+I req chatcmpl-a0fa5c794e4f554adc0a02a4 done from 127.0.0.1:33534 finish=length prompt=98 (cache 0) gen=2048 reason=2048 ttft=0.12s 66.2 tok/s 31.06s
+I req chatcmpl-287128ed45d26c7c10309121 chat from 127.0.0.1:47740 model=hemmingway-1.5 msgs=1 tools=0 prompt=69 tok n=1 max_tokens=2048
+I req chatcmpl-287128ed45d26c7c10309121 done from 127.0.0.1:47740 finish=stop prompt=69 (cache 0) gen=54 reason=0 ttft=0.12s 99.0 tok/s 0.66s
+I req chatcmpl-c50acdc5dca294011113dc62 chat from 127.0.0.1:47748 model=hemmingway-1.5 msgs=1 tools=0 prompt=94 tok n=1 max_tokens=2048
+I req chatcmpl-c50acdc5dca294011113dc62 done from 127.0.0.1:47748 finish=stop prompt=94 (cache 0) gen=1471 reason=220 ttft=0.12s 83.7 tok/s 17.69s
+I req chatcmpl-3e97b8ebc4f86a7845e70475 chat from 127.0.0.1:51752 model=hemmingway-1.5 msgs=1 tools=0 prompt=176 tok n=1 max_tokens=2048
+I req chatcmpl-3e97b8ebc4f86a7845e70475 done from 127.0.0.1:51752 finish=stop prompt=176 (cache 0) gen=1078 reason=973 ttft=0.13s 91.5 tok/s 11.89s
+I req chatcmpl-9984de6809051e226535cfb9 chat from 127.0.0.1:59600 model=hemmingway-1.5 msgs=1 tools=0 prompt=87 tok n=1 max_tokens=2048
+I req chatcmpl-9984de6809051e226535cfb9 done from 127.0.0.1:59600 finish=length prompt=87 (cache 0) gen=2048 reason=131 ttft=0.12s 78.7 tok/s 26.13s
+I req chatcmpl-b96bf800da0d1e3a0adb21f2 chat from 127.0.0.1:48964 model=hemmingway-1.5 msgs=1 tools=0 prompt=86 tok n=1 max_tokens=2048
+I req chatcmpl-b96bf800da0d1e3a0adb21f2 done from 127.0.0.1:48964 finish=stop prompt=86 (cache 0) gen=496 reason=94 ttft=0.12s 81.2 tok/s 6.21s
+I req chatcmpl-a3a9ccc9d77ab2f138cb3fb4 chat from 127.0.0.1:44002 model=hemmingway-1.5 msgs=1 tools=0 prompt=356 tok n=1 max_tokens=2048
+I req chatcmpl-a3a9ccc9d77ab2f138cb3fb4 done from 127.0.0.1:44002 finish=stop prompt=356 (cache 0) gen=531 reason=0 ttft=0.16s 71.7 tok/s 7.55s
+I req chatcmpl-fbb770cbac851b68d49d75cf chat from 127.0.0.1:39396 model=hemmingway-1.5 msgs=1 tools=0 prompt=97 tok n=1 max_tokens=2048
+I req chatcmpl-fbb770cbac851b68d49d75cf done from 127.0.0.1:39396 finish=stop prompt=97 (cache 0) gen=1332 reason=278 ttft=0.12s 73.1 tok/s 18.32s
+I req chatcmpl-95a54c7184426297c2939801 chat from 127.0.0.1:42060 model=hemmingway-1.5 msgs=1 tools=0 prompt=418 tok n=1 max_tokens=2048
+I req chatcmpl-95a54c7184426297c2939801 done from 127.0.0.1:42060 finish=stop prompt=418 (cache 0) gen=1163 reason=320 ttft=0.19s 75.5 tok/s 15.59s
+I req chatcmpl-596a240c10a71c6d020904bf chat from 127.0.0.1:39806 model=hemmingway-1.5 msgs=1 tools=0 prompt=378 tok n=1 max_tokens=2048
+I req chatcmpl-596a240c10a71c6d020904bf done from 127.0.0.1:39806 finish=stop prompt=378 (cache 0) gen=678 reason=286 ttft=0.16s 70.3 tok/s 9.79s
+I req chatcmpl-43c5accf4649ded19a2248ce chat from 127.0.0.1:46298 model=hemmingway-1.5 msgs=1 tools=0 prompt=153 tok n=1 max_tokens=2048
+I req chatcmpl-43c5accf4649ded19a2248ce done from 127.0.0.1:46298 finish=stop prompt=153 (cache 0) gen=528 reason=342 ttft=0.13s 85.2 tok/s 6.31s
+I req chatcmpl-7caa2596f7bb4a6c989a534e chat from 127.0.0.1:41032 model=hemmingway-1.5 msgs=1 tools=0 prompt=28 tok n=1 max_tokens=2048
+I req chatcmpl-7caa2596f7bb4a6c989a534e done from 127.0.0.1:41032 finish=stop prompt=28 (cache 0) gen=217 reason=0 ttft=0.04s 73.0 tok/s 3.00s
+I req chatcmpl-075e2e2addbc43d432c59534 chat from 127.0.0.1:41044 model=hemmingway-1.5 msgs=1 tools=0 prompt=101 tok n=1 max_tokens=2048
+I req chatcmpl-075e2e2addbc43d432c59534 done from 127.0.0.1:41044 finish=stop prompt=101 (cache 0) gen=1252 reason=0 ttft=0.12s 67.7 tok/s 18.61s
+I req chatcmpl-5606dd511e8d112fee1bfa39 chat from 127.0.0.1:53048 model=hemmingway-1.5 msgs=1 tools=0 prompt=36 tok n=1 max_tokens=2048
+I req chatcmpl-5606dd511e8d112fee1bfa39 done from 127.0.0.1:53048 finish=stop prompt=36 (cache 0) gen=369 reason=0 ttft=0.04s 67.6 tok/s 5.49s
+I req chatcmpl-746c9e7d3812b163df80c604 chat from 127.0.0.1:34252 model=hemmingway-1.5 msgs=1 tools=0 prompt=51 tok n=1 max_tokens=2048
+I req chatcmpl-746c9e7d3812b163df80c604 done from 127.0.0.1:34252 finish=stop prompt=51 (cache 0) gen=634 reason=124 ttft=0.05s 78.1 tok/s 8.15s
+I req chatcmpl-e5380f906cf61001e4fd606f chat from 127.0.0.1:33708 model=hemmingway-1.5 msgs=1 tools=0 prompt=64 tok n=1 max_tokens=2048
+I req chatcmpl-e5380f906cf61001e4fd606f done from 127.0.0.1:33708 finish=stop prompt=64 (cache 0) gen=820 reason=0 ttft=0.05s 67.0 tok/s 12.26s
+I req chatcmpl-c8cc91b6c6cd5afc9eadf2e2 chat from 127.0.0.1:46162 model=hemmingway-1.5 msgs=1 tools=0 prompt=110 tok n=1 max_tokens=2048
+I req chatcmpl-c8cc91b6c6cd5afc9eadf2e2 done from 127.0.0.1:46162 finish=stop prompt=110 (cache 0) gen=723 reason=108 ttft=0.12s 74.9 tok/s 9.76s
+I req chatcmpl-dbdf0fbcc1be8faaef4547b4 chat from 127.0.0.1:34496 model=hemmingway-1.5 msgs=1 tools=0 prompt=66 tok n=1 max_tokens=2048
+I req chatcmpl-dbdf0fbcc1be8faaef4547b4 done from 127.0.0.1:34496 finish=stop prompt=66 (cache 0) gen=1136 reason=323 ttft=0.12s 81.1 tok/s 14.12s
+I req chatcmpl-90ba099955c6f0255dee4a29 chat from 127.0.0.1:49234 model=hemmingway-1.5 msgs=1 tools=0 prompt=81 tok n=1 max_tokens=2048
+I req chatcmpl-90ba099955c6f0255dee4a29 done from 127.0.0.1:49234 finish=length prompt=81 (cache 0) gen=2048 reason=2048 ttft=0.12s 73.2 tok/s 28.08s
+I req chatcmpl-c75149d63edd8b4ec2d15f17 chat from 127.0.0.1:60778 model=hemmingway-1.5 msgs=1 tools=0 prompt=51 tok n=1 max_tokens=2048
+I req chatcmpl-c75149d63edd8b4ec2d15f17 done from 127.0.0.1:60778 finish=stop prompt=51 (cache 0) gen=198 reason=0 ttft=0.05s 70.2 tok/s 2.85s
+I req chatcmpl-5f0edf88e41a911e4e8ec890 chat from 127.0.0.1:60200 model=hemmingway-1.5 msgs=1 tools=0 prompt=62 tok n=1 max_tokens=2048
+I req chatcmpl-5f0edf88e41a911e4e8ec890 done from 127.0.0.1:60200 finish=stop prompt=62 (cache 0) gen=1232 reason=785 ttft=0.05s 75.2 tok/s 16.41s
+I req chatcmpl-0a5bba935e6dfafb1367c147 chat from 127.0.0.1:53262 model=hemmingway-1.5 msgs=1 tools=0 prompt=229 tok n=1 max_tokens=2048
+I req chatcmpl-0a5bba935e6dfafb1367c147 done from 127.0.0.1:53262 finish=stop prompt=229 (cache 0) gen=259 reason=166 ttft=0.13s 90.8 tok/s 2.97s
+I req chatcmpl-e478a5e8609d53323f07bbf2 chat from 127.0.0.1:53286 model=hemmingway-1.5 msgs=1 tools=0 prompt=471 tok n=1 max_tokens=2048
+I req chatcmpl-e478a5e8609d53323f07bbf2 done from 127.0.0.1:53286 finish=stop prompt=471 (cache 0) gen=951 reason=534 ttft=0.20s 99.7 tok/s 9.72s
+I req chatcmpl-15e4d60c88b75f3100a3df48 chat from 127.0.0.1:56878 model=hemmingway-1.5 msgs=1 tools=0 prompt=104 tok n=1 max_tokens=2048
+I req chatcmpl-15e4d60c88b75f3100a3df48 done from 127.0.0.1:56878 finish=stop prompt=104 (cache 0) gen=912 reason=127 ttft=0.12s 79.5 tok/s 11.58s
+I req chatcmpl-05aece0bf8de73ff00b97f70 chat from 127.0.0.1:54932 model=hemmingway-1.5 msgs=1 tools=0 prompt=80 tok n=1 max_tokens=2048
+I req chatcmpl-05aece0bf8de73ff00b97f70 done from 127.0.0.1:54932 finish=stop prompt=80 (cache 0) gen=635 reason=166 ttft=0.12s 75.3 tok/s 8.54s
+I req chatcmpl-3c0c3f0b1d17a40b15e692bd chat from 127.0.0.1:52672 model=hemmingway-1.5 msgs=1 tools=0 prompt=119 tok n=1 max_tokens=2048
+I req chatcmpl-3c0c3f0b1d17a40b15e692bd done from 127.0.0.1:52672 finish=length prompt=119 (cache 0) gen=2048 reason=2048 ttft=0.12s 76.5 tok/s 26.90s
+I req chatcmpl-150182875aa9b55f0bc5a039 chat from 127.0.0.1:57886 model=hemmingway-1.5 msgs=1 tools=0 prompt=102 tok n=1 max_tokens=2048
+I req chatcmpl-150182875aa9b55f0bc5a039 done from 127.0.0.1:57886 finish=stop prompt=102 (cache 0) gen=691 reason=607 ttft=0.12s 87.7 tok/s 7.99s
+I req chatcmpl-75be6699968bdd50e43776e4 chat from 127.0.0.1:57904 model=hemmingway-1.5 msgs=1 tools=0 prompt=96 tok n=1 max_tokens=2048
+I req chatcmpl-75be6699968bdd50e43776e4 done from 127.0.0.1:57904 finish=stop prompt=96 (cache 0) gen=561 reason=124 ttft=0.12s 85.7 tok/s 6.66s
+I req chatcmpl-a065ae8076a0c30be7854163 chat from 127.0.0.1:59640 model=hemmingway-1.5 msgs=1 tools=0 prompt=48 tok n=1 max_tokens=2048
+I req chatcmpl-a065ae8076a0c30be7854163 done from 127.0.0.1:59640 finish=stop prompt=48 (cache 0) gen=1178 reason=262 ttft=0.04s 76.6 tok/s 15.40s
+I req chatcmpl-6f370b6c7b17f3d6e10dfc37 chat from 127.0.0.1:46056 model=hemmingway-1.5 msgs=1 tools=0 prompt=97 tok n=1 max_tokens=2048
+I req chatcmpl-6f370b6c7b17f3d6e10dfc37 done from 127.0.0.1:46056 finish=stop prompt=97 (cache 0) gen=1729 reason=349 ttft=0.12s 72.9 tok/s 23.81s
+I req chatcmpl-28c1fde89b011b29279f9142 chat from 127.0.0.1:32788 model=hemmingway-1.5 msgs=1 tools=0 prompt=351 tok n=1 max_tokens=2048
+I req chatcmpl-28c1fde89b011b29279f9142 done from 127.0.0.1:32788 finish=stop prompt=351 (cache 0) gen=977 reason=340 ttft=0.16s 73.9 tok/s 13.37s
+I req chatcmpl-5c28ae7f3f60e8c2d98b0c2b chat from 127.0.0.1:40006 model=hemmingway-1.5 msgs=1 tools=0 prompt=54 tok n=1 max_tokens=2048
+I req chatcmpl-5c28ae7f3f60e8c2d98b0c2b done from 127.0.0.1:40006 finish=stop prompt=54 (cache 0) gen=916 reason=371 ttft=0.05s 73.9 tok/s 12.42s
+I req chatcmpl-14813d760d521f648d81c9c9 chat from 127.0.0.1:56536 model=hemmingway-1.5 msgs=1 tools=0 prompt=622 tok n=1 max_tokens=2048
+I req chatcmpl-14813d760d521f648d81c9c9 done from 127.0.0.1:56536 finish=stop prompt=622 (cache 0) gen=1424 reason=893 ttft=0.24s 108.4 tok/s 13.37s
+I req chatcmpl-a5d7ed7c25d5e9c97082419b chat from 127.0.0.1:51418 model=hemmingway-1.5 msgs=1 tools=0 prompt=110 tok n=1 max_tokens=2048
+I req chatcmpl-a5d7ed7c25d5e9c97082419b done from 127.0.0.1:51418 finish=stop prompt=110 (cache 0) gen=726 reason=96 ttft=0.12s 80.9 tok/s 9.09s
+I req chatcmpl-fcd8ddbf80a31df782140094 chat from 127.0.0.1:55854 model=hemmingway-1.5 msgs=1 tools=0 prompt=27 tok n=1 max_tokens=2048
+I req chatcmpl-fcd8ddbf80a31df782140094 done from 127.0.0.1:55854 finish=stop prompt=27 (cache 0) gen=108 reason=0 ttft=0.04s 77.1 tok/s 1.42s
+I req chatcmpl-62b25cfbb8406a7e34f86c55 chat from 127.0.0.1:55884 model=hemmingway-1.5 msgs=1 tools=0 prompt=62 tok n=1 max_tokens=2048
+I req chatcmpl-62b25cfbb8406a7e34f86c55 done from 127.0.0.1:55884 finish=stop prompt=62 (cache 0) gen=1062 reason=0 ttft=0.05s 70.2 tok/s 15.15s
+I req chatcmpl-3095a8d0d54c89ead3a10019 chat from 127.0.0.1:47188 model=hemmingway-1.5 msgs=1 tools=0 prompt=323 tok n=1 max_tokens=2048
+I req chatcmpl-3095a8d0d54c89ead3a10019 done from 127.0.0.1:47188 finish=stop prompt=323 (cache 0) gen=376 reason=0 ttft=0.16s 79.5 tok/s 4.87s
+I req chatcmpl-e5a7718bcfa793730f0f9776 chat from 127.0.0.1:41468 model=hemmingway-1.5 msgs=1 tools=0 prompt=474 tok n=1 max_tokens=2048
+I req chatcmpl-e5a7718bcfa793730f0f9776 done from 127.0.0.1:41468 finish=stop prompt=474 (cache 0) gen=561 reason=138 ttft=0.20s 89.9 tok/s 6.43s
+I req chatcmpl-9d6bb7614467797c7f5c882f chat from 127.0.0.1:41478 model=hemmingway-1.5 msgs=1 tools=0 prompt=23 tok n=1 max_tokens=2048
+I req chatcmpl-9d6bb7614467797c7f5c882f done from 127.0.0.1:41478 finish=stop prompt=23 (cache 0) gen=1361 reason=0 ttft=0.04s 73.7 tok/s 18.49s
+I req chatcmpl-1e7dea9088d522db24124ae8 chat stream from 127.0.0.1:55104 model=hemmingway-1.5 msgs=3 tools=0 prompt=156 tok n=1 max_tokens=200
+I req chatcmpl-1e7dea9088d522db24124ae8 done from 127.0.0.1:55104 finish=length prompt=156 (cache 0) gen=200 reason=200 ttft=0.13s 82.4 tok/s 2.54s
+I req chatcmpl-a6a49a7586d6f7e7891e444e chat stream from 127.0.0.1:55120 model=hemmingway-1.5 msgs=3 tools=0 prompt=156 tok n=1 max_tokens=200
+I req chatcmpl-a6a49a7586d6f7e7891e444e done from 127.0.0.1:55120 finish=length prompt=156 (cache 0) gen=200 reason=200 ttft=0.12s 76.0 tok/s 2.74s
+I req chatcmpl-964cb329a2ee7022e437a913 chat stream from 127.0.0.1:58160 model=hemmingway-1.5 msgs=3 tools=0 prompt=139 tok n=1 max_tokens=160
+I req chatcmpl-964cb329a2ee7022e437a913 done from 127.0.0.1:58160 finish=stop prompt=139 (cache 0) gen=51 reason=41 ttft=0.12s 83.4 tok/s 0.72s
+I req chatcmpl-8a5a6e39e12165d72d5c5d8b chat stream from 127.0.0.1:58164 model=hemmingway-1.5 msgs=3 tools=0 prompt=142 tok n=1 max_tokens=400
+I req chatcmpl-8a5a6e39e12165d72d5c5d8b done from 127.0.0.1:58164 finish=length prompt=142 (cache 0) gen=400 reason=400 ttft=0.12s 99.5 tok/s 4.13s
+I req chatcmpl-953942b9f68f26c31b6aa67e chat stream from 127.0.0.1:58178 model=hemmingway-1.5 msgs=3 tools=0 prompt=155 tok n=1 max_tokens=200
+I req chatcmpl-953942b9f68f26c31b6aa67e done from 127.0.0.1:58178 finish=length prompt=155 (cache 0) gen=200 reason=200 ttft=0.12s 77.4 tok/s 2.70s
+I req chatcmpl-1872d1a020919fb442e8e104 chat stream from 127.0.0.1:58180 model=hemmingway-1.5 msgs=3 tools=0 prompt=137 tok n=1 max_tokens=160
+I req chatcmpl-1872d1a020919fb442e8e104 done from 127.0.0.1:58180 finish=length prompt=137 (cache 0) gen=160 reason=160 ttft=0.12s 84.1 tok/s 2.02s
+I req chatcmpl-dd4d883e3fa1d28e6a67ea65 chat stream from 127.0.0.1:52802 model=hemmingway-1.5 msgs=1 tools=0 prompt=110 tok n=1 max_tokens=600
+I req chatcmpl-dd4d883e3fa1d28e6a67ea65 done from 127.0.0.1:52802 finish=length prompt=110 (cache 0) gen=600 reason=600 ttft=0.12s 91.6 tok/s 6.66s
+I req chatcmpl-11881e40884fa6a91a92dfa2 chat stream from 127.0.0.1:52806 model=hemmingway-1.5 msgs=1 tools=0 prompt=109 tok n=1 max_tokens=600
+I req chatcmpl-11881e40884fa6a91a92dfa2 done from 127.0.0.1:52806 finish=length prompt=109 (cache 0) gen=600 reason=600 ttft=0.12s 87.7 tok/s 6.95s
+I req chatcmpl-c4470b606aec0bf8ee7f57ea chat stream from 127.0.0.1:40874 model=hemmingway-1.5 msgs=1 tools=0 prompt=111 tok n=1 max_tokens=600
+I req chatcmpl-c4470b606aec0bf8ee7f57ea done from 127.0.0.1:40874 finish=length prompt=111 (cache 0) gen=600 reason=510 ttft=0.12s 82.1 tok/s 7.42s
+I req chatcmpl-7f050fd8eeaeb7c94d1c997a chat stream from 127.0.0.1:42744 model=hemmingway-1.5 msgs=1 tools=0 prompt=110 tok n=1 max_tokens=300
+I req chatcmpl-7f050fd8eeaeb7c94d1c997a done from 127.0.0.1:42744 finish=length prompt=110 (cache 0) gen=300 reason=300 ttft=0.12s 95.7 tok/s 3.25s
+I req chatcmpl-412a034bbc8df21967884eec chat stream from 127.0.0.1:42760 model=hemmingway-1.5 msgs=1 tools=0 prompt=120 tok n=1 max_tokens=800
+I req chatcmpl-412a034bbc8df21967884eec done from 127.0.0.1:42760 finish=length prompt=120 (cache 0) gen=800 reason=800 ttft=0.12s 101.1 tok/s 8.03s
+I req chatcmpl-4054939377dd9a5b563cfc66 chat stream from 127.0.0.1:33106 model=hemmingway-1.5 msgs=1 tools=0 prompt=107 tok n=1 max_tokens=600
+I req chatcmpl-4054939377dd9a5b563cfc66 done from 127.0.0.1:33106 finish=length prompt=107 (cache 0) gen=600 reason=600 ttft=0.12s 93.4 tok/s 6.54s
+I req chatcmpl-9f4f95e712aaa1825d6ccff6 chat stream from 127.0.0.1:60430 model=hemmingway-1.5 msgs=1 tools=0 prompt=147 tok n=1 max_tokens=500
+I req chatcmpl-9f4f95e712aaa1825d6ccff6 done from 127.0.0.1:60430 finish=length prompt=147 (cache 0) gen=500 reason=500 ttft=0.12s 112.0 tok/s 4.58s
+I req chatcmpl-71d8fd8f6c35838ae2ae89e2 chat stream from 127.0.0.1:60432 model=hemmingway-1.5 msgs=1 tools=0 prompt=147 tok n=1 max_tokens=500
+I req chatcmpl-71d8fd8f6c35838ae2ae89e2 done from 127.0.0.1:60432 finish=length prompt=147 (cache 0) gen=500 reason=500 ttft=0.12s 107.4 tok/s 4.77s
+I req chatcmpl-a1477aab4d579c33e6cc8c09 chat stream from 127.0.0.1:60440 model=hemmingway-1.5 msgs=1 tools=0 prompt=115 tok n=1 max_tokens=250
+I req chatcmpl-a1477aab4d579c33e6cc8c09 done from 127.0.0.1:60440 finish=stop prompt=115 (cache 0) gen=139 reason=104 ttft=0.12s 118.2 tok/s 1.29s
+I req chatcmpl-f2cbe64dc072343a63bf67e9 chat stream from 127.0.0.1:33260 model=hemmingway-1.5 msgs=1 tools=0 prompt=204 tok n=1 max_tokens=600
+I req chatcmpl-f2cbe64dc072343a63bf67e9 done from 127.0.0.1:33260 finish=length prompt=204 (cache 0) gen=600 reason=600 ttft=0.16s 100.2 tok/s 6.13s
+I req chatcmpl-afa0b322d9e21ecc5fc8ce55 chat stream from 127.0.0.1:33270 model=hemmingway-1.5 msgs=1 tools=0 prompt=148 tok n=1 max_tokens=500
+I req chatcmpl-afa0b322d9e21ecc5fc8ce55 done from 127.0.0.1:33270 finish=length prompt=148 (cache 0) gen=500 reason=500 ttft=0.12s 97.5 tok/s 5.25s
+I req chatcmpl-0b3c84a4d19de468e07c0d46 chat stream from 127.0.0.1:51022 model=hemmingway-1.5 msgs=1 tools=0 prompt=115 tok n=1 max_tokens=250
+I req chatcmpl-0b3c84a4d19de468e07c0d46 done from 127.0.0.1:51022 finish=stop prompt=115 (cache 0) gen=132 reason=97 ttft=0.12s 109.2 tok/s 1.32s
+I req chatcmpl-c9e04337f8df15ea046510f1 chat stream from 127.0.0.1:51026 model=hemmingway-1.5 msgs=1 tools=0 prompt=117 tok n=1 max_tokens=300
+I req chatcmpl-c9e04337f8df15ea046510f1 done from 127.0.0.1:51026 finish=stop prompt=117 (cache 0) gen=180 reason=127 ttft=0.12s 118.1 tok/s 1.64s
+I req chatcmpl-3b3d304a3793ff63d6f6c2f0 chat stream from 127.0.0.1:51040 model=hemmingway-1.5 msgs=1 tools=0 prompt=117 tok n=1 max_tokens=300
+I req chatcmpl-3b3d304a3793ff63d6f6c2f0 done from 127.0.0.1:51040 finish=stop prompt=117 (cache 0) gen=176 reason=135 ttft=0.12s 110.8 tok/s 1.70s
+I req chatcmpl-015e502dc189c98560555c73 chat stream from 127.0.0.1:51044 model=hemmingway-1.5 msgs=1 tools=0 prompt=116 tok n=1 max_tokens=450
+I req chatcmpl-015e502dc189c98560555c73 done from 127.0.0.1:51044 finish=length prompt=116 (cache 0) gen=450 reason=450 ttft=0.12s 114.6 tok/s 4.04s
+I req chatcmpl-d47f6c9748c512c785e30144 chat stream from 127.0.0.1:55692 model=hemmingway-1.5 msgs=1 tools=0 prompt=119 tok n=1 max_tokens=400
+I req chatcmpl-d47f6c9748c512c785e30144 done from 127.0.0.1:55692 finish=stop prompt=119 (cache 0) gen=198 reason=139 ttft=0.12s 113.4 tok/s 1.86s
+I req chatcmpl-3bd7b5c9c78073f71201770a chat stream from 127.0.0.1:55694 model=hemmingway-1.5 msgs=1 tools=0 prompt=130 tok n=1 max_tokens=200
+I req chatcmpl-3bd7b5c9c78073f71201770a done from 127.0.0.1:55694 finish=length prompt=130 (cache 0) gen=200 reason=200 ttft=0.15s 108.7 tok/s 1.98s
+I req chatcmpl-c6712e7af4959d63e2648ce3 chat stream from 127.0.0.1:55708 model=hemmingway-1.5 msgs=1 tools=0 prompt=115 tok n=1 max_tokens=300
+I req chatcmpl-c6712e7af4959d63e2648ce3 done from 127.0.0.1:55708 finish=length prompt=115 (cache 0) gen=300 reason=300 ttft=0.12s 95.7 tok/s 3.25s
+I req chatcmpl-5f1f29a0f14f3a78b855026f chat stream from 127.0.0.1:55716 model=hemmingway-1.5 msgs=1 tools=0 prompt=114 tok n=1 max_tokens=500
+I req chatcmpl-5f1f29a0f14f3a78b855026f done from 127.0.0.1:55716 finish=stop prompt=114 (cache 0) gen=438 reason=223 ttft=0.12s 96.1 tok/s 4.67s
+I req chatcmpl-e91b5300958f4d41338f4c73 chat stream from 127.0.0.1:39352 model=hemmingway-1.5 msgs=1 tools=0 prompt=113 tok n=1 max_tokens=500
+I req chatcmpl-e91b5300958f4d41338f4c73 done from 127.0.0.1:39352 finish=stop prompt=113 (cache 0) gen=485 reason=239 ttft=0.12s 110.2 tok/s 4.52s
+I req chatcmpl-a27ca6a0b14c69531a2b097e chat stream from 127.0.0.1:39366 model=hemmingway-1.5 msgs=1 tools=0 prompt=86 tok n=1 max_tokens=500
+I req chatcmpl-a27ca6a0b14c69531a2b097e done from 127.0.0.1:39366 finish=stop prompt=86 (cache 0) gen=346 reason=93 ttft=0.12s 104.1 tok/s 3.44s
+I req chatcmpl-8677091530d4b749591a5add chat stream from 127.0.0.1:46140 model=hemmingway-1.5 msgs=1 tools=0 prompt=93 tok n=1 max_tokens=120
+I req chatcmpl-8677091530d4b749591a5add done from 127.0.0.1:46140 finish=length prompt=93 (cache 0) gen=120 reason=120 ttft=0.12s 104.7 tok/s 1.26s
+I req chatcmpl-479c749c9f8739e67e713cd5 chat stream from 127.0.0.1:46146 model=hemmingway-1.5 msgs=1 tools=0 prompt=144 tok n=1 max_tokens=800
+I req chatcmpl-479c749c9f8739e67e713cd5 done from 127.0.0.1:46146 finish=length prompt=144 (cache 0) gen=800 reason=800 ttft=0.12s 112.2 tok/s 7.25s
+I req chatcmpl-69928c669e8ba926cfdf7cf0 chat stream from 127.0.0.1:46150 model=hemmingway-1.5 msgs=1 tools=0 prompt=113 tok n=1 max_tokens=500
+I req chatcmpl-69928c669e8ba926cfdf7cf0 done from 127.0.0.1:46150 finish=stop prompt=113 (cache 0) gen=458 reason=240 ttft=0.12s 113.0 tok/s 4.17s
+I req chatcmpl-6b8b251ffdddc1f138b228f8 chat stream from 127.0.0.1:42424 model=hemmingway-1.5 msgs=1 tools=0 prompt=95 tok n=1 max_tokens=900
+I req chatcmpl-6b8b251ffdddc1f138b228f8 done from 127.0.0.1:42424 finish=length prompt=95 (cache 0) gen=900 reason=900 ttft=0.12s 72.1 tok/s 12.59s
+I req chatcmpl-76f331b59899b00808a8299a chat stream from 127.0.0.1:52608 model=hemmingway-1.5 msgs=1 tools=0 prompt=97 tok n=1 max_tokens=900
+I req chatcmpl-76f331b59899b00808a8299a done from 127.0.0.1:52608 finish=length prompt=97 (cache 0) gen=900 reason=900 ttft=0.12s 71.6 tok/s 12.68s
+I req chatcmpl-b8f2e3a1280fe0f109ebb023 chat stream from 127.0.0.1:53802 model=hemmingway-1.5 msgs=1 tools=0 prompt=120 tok n=1 max_tokens=500
+I req chatcmpl-b8f2e3a1280fe0f109ebb023 done from 127.0.0.1:53802 finish=length prompt=120 (cache 0) gen=500 reason=500 ttft=0.12s 71.1 tok/s 7.14s
+I req chatcmpl-9996cdc6a32d02e3dd3c98fd chat stream from 127.0.0.1:52788 model=hemmingway-1.5 msgs=1 tools=0 prompt=124 tok n=1 max_tokens=400
+I req chatcmpl-9996cdc6a32d02e3dd3c98fd done from 127.0.0.1:52788 finish=length prompt=124 (cache 0) gen=400 reason=400 ttft=0.12s 95.7 tok/s 4.29s
+I req chatcmpl-90664fcf7e5646857bad75c0 chat stream from 127.0.0.1:59050 model=hemmingway-1.5 msgs=1 tools=0 prompt=87 tok n=1 max_tokens=180
+I req chatcmpl-90664fcf7e5646857bad75c0 done from 127.0.0.1:59050 finish=length prompt=87 (cache 0) gen=180 reason=180 ttft=0.12s 69.0 tok/s 2.71s
+I req chatcmpl-5e9ae1960eddafa489f44541 chat stream from 127.0.0.1:59052 model=hemmingway-1.5 msgs=1 tools=0 prompt=97 tok n=1 max_tokens=900
+I req chatcmpl-5e9ae1960eddafa489f44541 done from 127.0.0.1:59052 finish=length prompt=97 (cache 0) gen=900 reason=900 ttft=0.12s 70.1 tok/s 12.95s
+I req chatcmpl-b792a76b1089a955d0777082 chat stream from 127.0.0.1:43852 model=hemmingway-1.5 msgs=1 tools=0 prompt=135 tok n=1 max_tokens=600
+I req chatcmpl-b792a76b1089a955d0777082 done from 127.0.0.1:43852 finish=length prompt=135 (cache 0) gen=600 reason=600 ttft=0.12s 84.2 tok/s 7.24s
+I req chatcmpl-ee67ed718bbd1996ef6d7dff chat stream from 127.0.0.1:58532 model=hemmingway-1.5 msgs=1 tools=0 prompt=134 tok n=1 max_tokens=600
+I req chatcmpl-ee67ed718bbd1996ef6d7dff done from 127.0.0.1:58532 finish=length prompt=134 (cache 0) gen=600 reason=600 ttft=0.12s 80.7 tok/s 7.55s
+I req chatcmpl-296d78b86deb5292014e9d0b chat stream from 127.0.0.1:57742 model=hemmingway-1.5 msgs=1 tools=0 prompt=108 tok n=1 max_tokens=500
+I req chatcmpl-296d78b86deb5292014e9d0b done from 127.0.0.1:57742 finish=length prompt=108 (cache 0) gen=500 reason=500 ttft=0.12s 76.4 tok/s 6.66s
+I req chatcmpl-a59444ff0b29b6590310e303 chat stream from 127.0.0.1:57748 model=hemmingway-1.5 msgs=1 tools=0 prompt=114 tok n=1 max_tokens=900
+I req chatcmpl-a59444ff0b29b6590310e303 done from 127.0.0.1:57748 finish=length prompt=114 (cache 0) gen=900 reason=900 ttft=0.12s 81.9 tok/s 11.09s
+I req chatcmpl-9f1f3ca1d5f157cb77ad180b chat stream from 127.0.0.1:37342 model=hemmingway-1.5 msgs=1 tools=0 prompt=100 tok n=1 max_tokens=150
+I req chatcmpl-9f1f3ca1d5f157cb77ad180b done from 127.0.0.1:37342 finish=length prompt=100 (cache 0) gen=150 reason=150 ttft=0.12s 104.9 tok/s 1.54s
+I req chatcmpl-fce5c96367e2399783c50a15 chat stream from 127.0.0.1:60748 model=hemmingway-1.5 msgs=1 tools=0 prompt=135 tok n=1 max_tokens=600
+I req chatcmpl-fce5c96367e2399783c50a15 done from 127.0.0.1:60748 finish=length prompt=135 (cache 0) gen=600 reason=600 ttft=0.12s 80.3 tok/s 7.58s
+I req chatcmpl-da01e07faeba0d4d7ffc8c39 chat stream from 127.0.0.1:60750 model=hemmingway-1.5 msgs=1 tools=0 prompt=154 tok n=1 max_tokens=180
+I req chatcmpl-da01e07faeba0d4d7ffc8c39 done from 127.0.0.1:60750 finish=length prompt=154 (cache 0) gen=180 reason=180 ttft=0.12s 109.0 tok/s 1.77s
+I req chatcmpl-a7dfc60188ed4a549cf30d02 chat stream from 127.0.0.1:60754 model=hemmingway-1.5 msgs=1 tools=0 prompt=155 tok n=1 max_tokens=180
+I req chatcmpl-a7dfc60188ed4a549cf30d02 done from 127.0.0.1:60754 finish=length prompt=155 (cache 0) gen=180 reason=180 ttft=0.12s 115.6 tok/s 1.67s
+I req chatcmpl-4533d0a9ab380f33229ee72e chat stream from 127.0.0.1:35214 model=hemmingway-1.5 msgs=1 tools=0 prompt=123 tok n=1 max_tokens=120
+I req chatcmpl-4533d0a9ab380f33229ee72e done from 127.0.0.1:35214 finish=length prompt=123 (cache 0) gen=120 reason=120 ttft=0.12s 89.9 tok/s 1.45s
+I req chatcmpl-b316a3c26df29c4948356b79 chat stream from 127.0.0.1:35226 model=hemmingway-1.5 msgs=1 tools=0 prompt=216 tok n=1 max_tokens=400
+I req chatcmpl-b316a3c26df29c4948356b79 done from 127.0.0.1:35226 finish=length prompt=216 (cache 0) gen=400 reason=400 ttft=0.13s 101.0 tok/s 4.08s
+I req chatcmpl-be9834f91a8cff739166091d chat stream from 127.0.0.1:35228 model=hemmingway-1.5 msgs=1 tools=0 prompt=154 tok n=1 max_tokens=180
+I req chatcmpl-be9834f91a8cff739166091d done from 127.0.0.1:35228 finish=length prompt=154 (cache 0) gen=180 reason=180 ttft=0.12s 99.5 tok/s 1.92s
+I req chatcmpl-5abdf6e9bdc403cf45cc9354 chat stream from 127.0.0.1:35230 model=hemmingway-1.5 msgs=1 tools=0 prompt=124 tok n=1 max_tokens=120
+I req chatcmpl-5abdf6e9bdc403cf45cc9354 done from 127.0.0.1:35230 finish=length prompt=124 (cache 0) gen=120 reason=120 ttft=0.12s 92.0 tok/s 1.42s
+I stopping: draining in-flight requests

@@ -1,0 +1,636 @@
+{
+ "model": "hemmingway-1.5",
+ "all": {
+  "prompts": 60,
+  "tokens": 56392,
+  "tok_s": 75.89,
+  "acc_per_draft": 1.4237,
+  "tok_per_update": 2.4237
+ },
+ "by_category": {
+  "fiction": {
+   "prompts": 27,
+   "tokens": 32626,
+   "tok_s": 72.67,
+   "acc_per_draft": 1.3133,
+   "tok_per_update": 2.3133
+  },
+  "nonfiction": {
+   "prompts": 24,
+   "tokens": 18323,
+   "tok_s": 77.3,
+   "acc_per_draft": 1.4736,
+   "tok_per_update": 2.4736
+  },
+  "rewrite": {
+   "prompts": 9,
+   "tokens": 5443,
+   "tok_s": 95.27,
+   "acc_per_draft": 2.1016,
+   "tok_per_update": 3.1016
+  }
+ },
+ "wall_s": 773.2,
+ "per": [
+  {
+   "id": 503787,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 2048,
+   "secs": 23.41,
+   "drafts": 718.0,
+   "draft_tokens": 2106.0,
+   "accepted": 1332.0
+  },
+  {
+   "id": 504103,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 1518,
+   "secs": 21.57,
+   "drafts": 664.0,
+   "draft_tokens": 1845.0,
+   "accepted": 853.0
+  },
+  {
+   "id": 500424,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 670,
+   "secs": 9.77,
+   "drafts": 307.0,
+   "draft_tokens": 921.0,
+   "accepted": 362.0
+  },
+  {
+   "id": 503683,
+   "source": "everyday",
+   "category": "nonfiction",
+   "tokens": 422,
+   "secs": 5.06,
+   "drafts": 157.0,
+   "draft_tokens": 471.0,
+   "accepted": 264.0
+  },
+  {
+   "id": 503886,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1044,
+   "secs": 14.97,
+   "drafts": 470.0,
+   "draft_tokens": 1402.0,
+   "accepted": 573.0
+  },
+  {
+   "id": 503933,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 536,
+   "secs": 5.51,
+   "drafts": 169.0,
+   "draft_tokens": 507.0,
+   "accepted": 366.0
+  },
+  {
+   "id": 503591,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 1024,
+   "secs": 14.18,
+   "drafts": 450.0,
+   "draft_tokens": 1143.0,
+   "accepted": 573.0
+  },
+  {
+   "id": 501448,
+   "source": "everyday",
+   "category": "nonfiction",
+   "tokens": 92,
+   "secs": 1.5,
+   "drafts": 49.0,
+   "draft_tokens": 98.0,
+   "accepted": 42.0
+  },
+  {
+   "id": 503991,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 557,
+   "secs": 7.02,
+   "drafts": 218.0,
+   "draft_tokens": 643.0,
+   "accepted": 338.0
+  },
+  {
+   "id": 501327,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 31.76,
+   "drafts": 1013.0,
+   "draft_tokens": 2676.0,
+   "accepted": 1035.0
+  },
+  {
+   "id": 500773,
+   "source": "no_robots_gen",
+   "category": "nonfiction",
+   "tokens": 403,
+   "secs": 5.91,
+   "drafts": 184.0,
+   "draft_tokens": 552.0,
+   "accepted": 218.0
+  },
+  {
+   "id": 500867,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 28.61,
+   "drafts": 900.0,
+   "draft_tokens": 2700.0,
+   "accepted": 1147.0
+  },
+  {
+   "id": 503376,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 541,
+   "secs": 7.58,
+   "drafts": 236.0,
+   "draft_tokens": 708.0,
+   "accepted": 304.0
+  },
+  {
+   "id": 502709,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1377,
+   "secs": 20.02,
+   "drafts": 627.0,
+   "draft_tokens": 1881.0,
+   "accepted": 749.0
+  },
+  {
+   "id": 502840,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 786,
+   "secs": 11.13,
+   "drafts": 349.0,
+   "draft_tokens": 1047.0,
+   "accepted": 436.0
+  },
+  {
+   "id": 501693,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 760,
+   "secs": 7.99,
+   "drafts": 243.0,
+   "draft_tokens": 729.0,
+   "accepted": 516.0
+  },
+  {
+   "id": 501260,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 363,
+   "secs": 5.32,
+   "drafts": 165.0,
+   "draft_tokens": 495.0,
+   "accepted": 197.0
+  },
+  {
+   "id": 504025,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1569,
+   "secs": 18.13,
+   "drafts": 570.0,
+   "draft_tokens": 1710.0,
+   "accepted": 998.0
+  },
+  {
+   "id": 501318,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 1127,
+   "secs": 14.02,
+   "drafts": 440.0,
+   "draft_tokens": 1320.0,
+   "accepted": 686.0
+  },
+  {
+   "id": 500141,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 522,
+   "secs": 5.6,
+   "drafts": 172.0,
+   "draft_tokens": 516.0,
+   "accepted": 349.0
+  },
+  {
+   "id": 501444,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 406,
+   "secs": 5.88,
+   "drafts": 185.0,
+   "draft_tokens": 555.0,
+   "accepted": 220.0
+  },
+  {
+   "id": 500723,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 31.06,
+   "drafts": 944.0,
+   "draft_tokens": 2824.0,
+   "accepted": 1105.0
+  },
+  {
+   "id": 501948,
+   "source": "no_robots_rewrite",
+   "category": "rewrite",
+   "tokens": 54,
+   "secs": 0.66,
+   "drafts": 17.0,
+   "draft_tokens": 51.0,
+   "accepted": 36.0
+  },
+  {
+   "id": 501090,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 1471,
+   "secs": 17.69,
+   "drafts": 556.0,
+   "draft_tokens": 1668.0,
+   "accepted": 914.0
+  },
+  {
+   "id": 502721,
+   "source": "no_robots_gen",
+   "category": "nonfiction",
+   "tokens": 1078,
+   "secs": 11.9,
+   "drafts": 372.0,
+   "draft_tokens": 1116.0,
+   "accepted": 705.0
+  },
+  {
+   "id": 503049,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 26.13,
+   "drafts": 821.0,
+   "draft_tokens": 2463.0,
+   "accepted": 1227.0
+  },
+  {
+   "id": 502546,
+   "source": "no_robots_gen",
+   "category": "nonfiction",
+   "tokens": 496,
+   "secs": 6.22,
+   "drafts": 193.0,
+   "draft_tokens": 579.0,
+   "accepted": 302.0
+  },
+  {
+   "id": 503740,
+   "source": "wp_continue",
+   "category": "fiction",
+   "tokens": 531,
+   "secs": 7.55,
+   "drafts": 234.0,
+   "draft_tokens": 702.0,
+   "accepted": 296.0
+  },
+  {
+   "id": 500853,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1332,
+   "secs": 18.33,
+   "drafts": 576.0,
+   "draft_tokens": 1728.0,
+   "accepted": 755.0
+  },
+  {
+   "id": 500834,
+   "source": "wp_continue",
+   "category": "fiction",
+   "tokens": 1163,
+   "secs": 15.59,
+   "drafts": 487.0,
+   "draft_tokens": 1452.0,
+   "accepted": 675.0
+  },
+  {
+   "id": 500374,
+   "source": "wp_continue",
+   "category": "fiction",
+   "tokens": 678,
+   "secs": 9.79,
+   "drafts": 305.0,
+   "draft_tokens": 907.0,
+   "accepted": 372.0
+  },
+  {
+   "id": 503259,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 528,
+   "secs": 6.31,
+   "drafts": 196.0,
+   "draft_tokens": 588.0,
+   "accepted": 331.0
+  },
+  {
+   "id": 503852,
+   "source": "dolly_creative",
+   "category": "fiction",
+   "tokens": 217,
+   "secs": 3.0,
+   "drafts": 94.0,
+   "draft_tokens": 282.0,
+   "accepted": 122.0
+  },
+  {
+   "id": 502788,
+   "source": "news",
+   "category": "nonfiction",
+   "tokens": 1252,
+   "secs": 18.61,
+   "drafts": 586.0,
+   "draft_tokens": 1748.0,
+   "accepted": 665.0
+  },
+  {
+   "id": 502116,
+   "source": "no_robots_gen",
+   "category": "nonfiction",
+   "tokens": 369,
+   "secs": 5.49,
+   "drafts": 173.0,
+   "draft_tokens": 519.0,
+   "accepted": 195.0
+  },
+  {
+   "id": 501134,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 634,
+   "secs": 8.15,
+   "drafts": 257.0,
+   "draft_tokens": 771.0,
+   "accepted": 376.0
+  },
+  {
+   "id": 500920,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 820,
+   "secs": 12.27,
+   "drafts": 389.0,
+   "draft_tokens": 1130.0,
+   "accepted": 430.0
+  },
+  {
+   "id": 501594,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 723,
+   "secs": 9.76,
+   "drafts": 305.0,
+   "draft_tokens": 915.0,
+   "accepted": 417.0
+  },
+  {
+   "id": 503214,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 1136,
+   "secs": 14.12,
+   "drafts": 443.0,
+   "draft_tokens": 1329.0,
+   "accepted": 692.0
+  },
+  {
+   "id": 501323,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 28.08,
+   "drafts": 884.0,
+   "draft_tokens": 2652.0,
+   "accepted": 1163.0
+  },
+  {
+   "id": 501064,
+   "source": "no_robots_gen",
+   "category": "nonfiction",
+   "tokens": 198,
+   "secs": 2.85,
+   "drafts": 89.0,
+   "draft_tokens": 267.0,
+   "accepted": 108.0
+  },
+  {
+   "id": 501203,
+   "source": "dolly_creative",
+   "category": "fiction",
+   "tokens": 1232,
+   "secs": 16.41,
+   "drafts": 518.0,
+   "draft_tokens": 1554.0,
+   "accepted": 713.0
+  },
+  {
+   "id": 500139,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 259,
+   "secs": 2.97,
+   "drafts": 90.0,
+   "draft_tokens": 270.0,
+   "accepted": 168.0
+  },
+  {
+   "id": 500223,
+   "source": "no_robots_rewrite",
+   "category": "rewrite",
+   "tokens": 951,
+   "secs": 9.73,
+   "drafts": 301.0,
+   "draft_tokens": 903.0,
+   "accepted": 649.0
+  },
+  {
+   "id": 503666,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 912,
+   "secs": 11.58,
+   "drafts": 363.0,
+   "draft_tokens": 1089.0,
+   "accepted": 548.0
+  },
+  {
+   "id": 502893,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 635,
+   "secs": 8.54,
+   "drafts": 267.0,
+   "draft_tokens": 801.0,
+   "accepted": 367.0
+  },
+  {
+   "id": 503399,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 2048,
+   "secs": 26.9,
+   "drafts": 846.0,
+   "draft_tokens": 2538.0,
+   "accepted": 1201.0
+  },
+  {
+   "id": 503073,
+   "source": "dolly_creative",
+   "category": "fiction",
+   "tokens": 691,
+   "secs": 7.99,
+   "drafts": 249.0,
+   "draft_tokens": 747.0,
+   "accepted": 441.0
+  },
+  {
+   "id": 503998,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 561,
+   "secs": 6.66,
+   "drafts": 207.0,
+   "draft_tokens": 621.0,
+   "accepted": 353.0
+  },
+  {
+   "id": 503901,
+   "source": "dolly_creative",
+   "category": "fiction",
+   "tokens": 1178,
+   "secs": 15.4,
+   "drafts": 486.0,
+   "draft_tokens": 1458.0,
+   "accepted": 691.0
+  },
+  {
+   "id": 501641,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1729,
+   "secs": 23.81,
+   "drafts": 750.0,
+   "draft_tokens": 2233.0,
+   "accepted": 978.0
+  },
+  {
+   "id": 500710,
+   "source": "wp_continue",
+   "category": "fiction",
+   "tokens": 977,
+   "secs": 13.37,
+   "drafts": 418.0,
+   "draft_tokens": 1246.0,
+   "accepted": 558.0
+  },
+  {
+   "id": 502586,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 916,
+   "secs": 12.43,
+   "drafts": 392.0,
+   "draft_tokens": 1176.0,
+   "accepted": 523.0
+  },
+  {
+   "id": 503523,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 1424,
+   "secs": 13.37,
+   "drafts": 414.0,
+   "draft_tokens": 1242.0,
+   "accepted": 1009.0
+  },
+  {
+   "id": 502461,
+   "source": "essays",
+   "category": "nonfiction",
+   "tokens": 726,
+   "secs": 9.09,
+   "drafts": 284.0,
+   "draft_tokens": 852.0,
+   "accepted": 441.0
+  },
+  {
+   "id": 500304,
+   "source": "everyday",
+   "category": "nonfiction",
+   "tokens": 108,
+   "secs": 1.42,
+   "drafts": 44.0,
+   "draft_tokens": 132.0,
+   "accepted": 63.0
+  },
+  {
+   "id": 502324,
+   "source": "wp_prompt",
+   "category": "fiction",
+   "tokens": 1062,
+   "secs": 15.15,
+   "drafts": 479.0,
+   "draft_tokens": 1428.0,
+   "accepted": 582.0
+  },
+  {
+   "id": 500084,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 376,
+   "secs": 4.87,
+   "drafts": 149.0,
+   "draft_tokens": 447.0,
+   "accepted": 226.0
+  },
+  {
+   "id": 502811,
+   "source": "fineweb_rewrite",
+   "category": "rewrite",
+   "tokens": 561,
+   "secs": 6.43,
+   "drafts": 197.0,
+   "draft_tokens": 591.0,
+   "accepted": 363.0
+  },
+  {
+   "id": 504024,
+   "source": "dolly_creative",
+   "category": "fiction",
+   "tokens": 1361,
+   "secs": 18.5,
+   "drafts": 584.0,
+   "draft_tokens": 1752.0,
+   "accepted": 776.0
+  }
+ ]
+}

@@ -1,0 +1,40 @@
+17:56:05 rad1: start (/home/brian/.config/llms/radiance/hemmingway-1.5.yaml, /home/brian/.cache/huggingface/hub/models--gostar77--hemmingway-1.5-iq4r-s-tool-tail-mtp-gptq/snapshots/625a59356c4d30e48a144244681fb9e6264b6877/hemmingway-1.5-iq4r-s-tool-tail-mtp-gptq.rad)
+I speculation: depth 3, this drafter's own operating point (--num-speculative-tokens N overrides it)
+RESULT {"prompts": 60, "tokens": 56392, "tok_s": 75.89, "acc_per_draft": 1.4237, "tok_per_update": 2.4237}
+  fiction        {"prompts": 27, "tokens": 32626, "tok_s": 72.67, "acc_per_draft": 1.3133, "tok_per_update": 2.3133}
+  nonfiction     {"prompts": 24, "tokens": 18323, "tok_s": 77.3, "acc_per_draft": 1.4736, "tok_per_update": 2.4736}
+  rewrite        {"prompts": 9, "tokens": 5443, "tok_s": 95.27, "acc_per_draft": 2.1016, "tok_per_update": 3.1016}
+| chat | 5 | 124.4 | 125.3† | 31.5 | 32.2† | 2.70 | 83.4 | 6.7 | 11.1% |
+| prose | 5 | 122.8 | 123.9† | 31.6 | 31.8 | 2.31 | 71.1 | 1.5 | 15.0% |
+| reasoning | 5 | 123.4 | 124.3† | 31.6 | 31.8 | 2.56 | 80.7 | 1.6 | 13.5% |
+| summarization | 5 | 125.1 | 129.2† | 31.6 | 31.7† | 3.13 | 99.5 | 9.0 | 10.2% |
+**Combined (weighted code:0.3, reasoning:0.2, prose:0.15, json:0.15, file_edit:0.1, summarization:0.1)** — decode t/s median ≈ **92.1**, update p99 ≈ **31.8 ms**, TTFT p50 ≈ **124 ms**
+| chat | 5/5 | 99% | — | 4/5 |
+| prose | 5/5 | 100% | — | 5/5 |
+| reasoning | 5/5 | 100% | — | 5/5 |
+| summarization | 5/5 | 100% | — | 5/5 |
+18:12:52 rad1 done
+18:12:52 A/B DONE
+18:45:05 sly-k3: vLLM http://127.0.0.1:8100 model hemmingway-1.5-sly
+RESULT {"prompts": 60, "tokens": 57040, "tok_s": 74.42, "acc_per_draft": 1.8459, "tok_per_update": 2.8459}
+  fiction        {"prompts": 27, "tokens": 33871, "tok_s": 73.75, "acc_per_draft": 1.8134, "tok_per_update": 2.8134}
+  nonfiction     {"prompts": 24, "tokens": 14967, "tok_s": 69.87, "acc_per_draft": 1.6751, "tok_per_update": 2.6751}
+  rewrite        {"prompts": 9, "tokens": 8202, "tok_s": 88.17, "acc_per_draft": 2.4051, "tok_per_update": 3.4051}
+| chat | 5 | 117.9 | 122.2† | 37.9 | 38.7† | 3.02 | 82.3 | 8.3 | 8.2% |
+| prose | 5 | 95.9 | 100.6† | 37.9 | 38.4 | 2.72 | 71.0 | 2.5 | 7.8% |
+| reasoning | 5 | 101.4 | 117.0† | 37.9 | 38.4 | 2.99 | 82.3 | 6.2 | 8.0% |
+| summarization | 5 | 106.4 | 122.4† | 37.9 | 38.8† | 3.29 | 84.4 | 8.9 | 6.2% |
+**Combined (weighted code:0.3, reasoning:0.2, prose:0.15, json:0.15, file_edit:0.1, summarization:0.1)** — decode t/s median ≈ **84.6**, update p99 ≈ **39.0 ms**, TTFT p50 ≈ **102 ms**
+| chat | 5/5 | 100% | — | 5/5 |
+| prose | 5/5 | 100% | — | 5/5 |
+| reasoning | 5/5 | 100% | — | 5/5 |
+| summarization | 5/5 | 98% | — | 4/5 |
+19:02:23 sly-k3 done
+19:20:32 rad2-sub12: start (/home/brian/.config/llms/radiance/hemmingway-1.5.yaml, /home/brian/.cache/huggingface/hub/models--gostar77--hemmingway-1.5-iq4r-s-tool-tail-mtp-gptq/snapshots/625a59356c4d30e48a144244681fb9e6264b6877/hemmingway-1.5-iq4r-s-tool-tail-mtp-gptq.rad)
+I speculation: depth 3, this drafter's own operating point (--num-speculative-tokens N overrides it)
+RESULT {"prompts": 12, "tokens": 12562, "tok_s": 76.16, "acc_per_draft": 1.4255, "tok_per_update": 2.4255}
+  fiction        {"prompts": 4, "tokens": 6517, "tok_s": 68.35, "acc_per_draft": 1.167, "tok_per_update": 2.167}
+  nonfiction     {"prompts": 4, "tokens": 4173, "tok_s": 83.71, "acc_per_draft": 1.6594, "tok_per_update": 2.6594}
+  rewrite        {"prompts": 4, "tokens": 1872, "tok_s": 94.83, "acc_per_draft": 2.1082, "tok_per_update": 3.1082}
+19:23:32 rad2-sub12 done
+19:23:32 A/B DONE

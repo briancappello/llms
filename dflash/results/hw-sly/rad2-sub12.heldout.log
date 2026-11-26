@@ -1,0 +1,4 @@
+RESULT {"prompts": 12, "tokens": 12562, "tok_s": 76.16, "acc_per_draft": 1.4255, "tok_per_update": 2.4255}
+  fiction        {"prompts": 4, "tokens": 6517, "tok_s": 68.35, "acc_per_draft": 1.167, "tok_per_update": 2.167}
+  nonfiction     {"prompts": 4, "tokens": 4173, "tok_s": 83.71, "acc_per_draft": 1.6594, "tok_per_update": 2.6594}
+  rewrite        {"prompts": 4, "tokens": 1872, "tok_s": 94.83, "acc_per_draft": 2.1082, "tok_per_update": 3.1082}
