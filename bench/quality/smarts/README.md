@@ -13,6 +13,7 @@ The living comparison table is `results/model-comparison.md`. Add every new mode
 |---|---|
 | `prompts.json` | the 8 prompts (ids `p1-duration` .. `p8-design`) and their kind |
 | `run.py MODEL` | sends each prompt through llama-swap with only `model` + the message, so the model's configured defaults apply (sampler, reasoning effort); no `max_tokens`; one at a time; resumable; writes `results/quality/smarts/<date>/MODEL.json` (content, reasoning, usage, timings, wall time) |
+| `compare_html.py DIR MODEL...` | one self-contained HTML page: each prompt, then every model's answer side by side (Markdown rendered, score from scores.md, thinking collapsed); serve with `python3 -m http.server 8765 --bind 127.0.0.1 --directory DIR` |
 | `grade.py DIR MODEL...` | runs the two code tasks against fixed tests: `p1-duration` (20 checks: 8 valid inputs, 12 that must raise ValueError) and `p3-lru` (9 checks incl. a 20,000-op random trace against a reference). Executes model code: only for your own models |
 
 ## Prompts and what a good answer contains
