@@ -11,6 +11,17 @@ Goal: find the balance between speed, smarts and resource use (CPU/GPU/RAM/VRAM/
   log), `VmLck` from `/proc/<pid>/status`, `du -sh` of the model files.
 Keep the method fixed; if you change it, say so in the row and do not compare across the change.
 
+## Decision (2026-11-27)
+
+`fn-uncensored-rtn` was kept, **renamed `qwen38fn`** and made taichi's default model (preloaded by
+llama-swap; pi's default). Everything else in the table below was **removed** from taichi with its
+weights and configs: `ds41`, `ds41-coder192`, `coder-3.8fn`, the bakon3 source container, the
+DeepSeek-V4-Flash ds4-hip engine and Strata itself (`~/dev/strata`, `~/dev/strata-ds41`,
+`~/dev/Strata-data`). Reason: no smarts gain for the ~2 bpw DeepSeek builds (ours and the web's) at a
+3-5x speed cost; `qwen38fn` was fastest at equal smarts. The rows stay as the record; to bring one back,
+re-download its repo (the table names it) and, for `ds41-coder192`, re-run
+`tools/rad-prune-experts.py` with ISTA's kept-experts.json.
+
 ## Table
 
 | model (llama-swap id) | engine, config | smarts /80 (2026-11-27) | smarts cost: tokens, wall for 8 prompts | decode t/s (BB weighted) | TTFT p50 | 4-way aggregate t/s | prefill t/s | context | VRAM (weights / experts in VRAM / KV) | locked RAM | disk |
