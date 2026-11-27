@@ -48,3 +48,30 @@ reasoning effort; no max_tokens). Directional: differences under ~5/80 are noise
 - Reasoning effort: DeepSeek models at their default `high`; Qwen Flash-Next models at `xhigh`.
 - ds41 thought about half as much as ds41-coder192 at the same nominal effort (1 sample a prompt).
 - Thinking cost is part of the comparison: ds41 reached the same answers with half the tokens.
+
+## Addendum (same day, same prompts and method): the 27B dense models
+
+| prompt | coder390 | ultimate-heretic |
+|---|---:|---:|
+| p1-duration (tests 20) | 10 (20/20) | 8.5 (17/20: rejects valid "1h30m", "2d4h", "10h5s") |
+| p2-bugfix | 10 | 9 |
+| p3-lru (tests 9) | 10 (9/9) | 10 (9/9) |
+| p4-shell | 9 | 9 |
+| p5-logic | 10 | 10 |
+| p6-race | 10 | 10 |
+| p7-math | 10 | 10 |
+| p8-design | 8 | 8 |
+| **total /80** | **77** | **74.5** |
+| completion tokens (8 prompts) | 42,436 | 20,738 |
+| wall time (8 prompts) | 7.3 min | 5.8 min (p1 includes ~2.5 min model load) |
+
+- **p2**: coder390 finds 7 issues (incl. stop-word case and `\w+` matching digits/underscores) and its fix
+  lower-cases both sides -> 10; ultimate-heretic finds the 4 core bugs incl. case -> 9.
+- **p4**: both name the self-kill/over-broad `pkill -f`, unconditional "started", unquoted vars, and give
+  PID-based fixes that exit non-zero. ultimate-heretic adds the sharp point that the health check can
+  answer from the *old* server; coder390 is thorough but spent 22K tokens. Both 9.
+- **p6**: both precise (runtime panic named, Add-before-go + mutex, compiling fix) -> 10.
+- **p8**: both concrete with VRAM splits and measure-first; ultimate-heretic's "shared prefix KV cuts
+  KV 60-80%" is optimistic; coder390 sensible but more generic -> 8 each.
+- Read: coder390 is the strongest probe result so far (77/80) at moderate thinking cost; both 27Bs beat
+  the MoE models of the morning run while thinking far less than the DeepSeek and Flash-Next xhigh runs.

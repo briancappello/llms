@@ -6,3 +6,7 @@ coder-3.8fn          p1-duration  20/20
 coder-3.8fn          p3-lru       9/9  
 fn-uncensored-rtn    p1-duration  20/20  
 fn-uncensored-rtn    p3-lru       9/9  
+coder390             p1-duration  20/20  
+coder390             p3-lru       9/9  
+ultimate-heretic     p1-duration  17/20  '1h30m' raised ValueError; '2d4h' raised ValueError; '10h5s' raised ValueError
+ultimate-heretic     p3-lru       9/9  
