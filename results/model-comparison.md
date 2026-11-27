@@ -31,6 +31,8 @@ re-download its repo (the table names it) and, for `ds41-coder192`, re-run
 | `coder-3.8fn` | Strata (HIP gfx1201); ISTA Qwen3.8-Flash-Next GSQ-RCO Coder IQ1_M, 256/512 experts; MTP 4; int8 KV; effort xhigh | 74 (one 394K-token loop) | 449K tok, 60 min (55K tok, 11 min without the loop) | 97.8 (BB 2026-11-22, strata 73d4f4196) | 407 ms | 87.4 | ~0.84-0.98K @2-128K | 524,288 (YaRN x2) | expert cache 22.13 GiB (~94% of experts), MTP 0.8 GiB | n-gram (PLE) table locked in RAM (~29 GB) | 55 GB + 1.4 GB pack |
 | `fn-uncensored-rtn` | Radiance (BB on 2.2.0-114; served today on 2.3.0); davetha Qwen3.8-Flash-Next uncensored IQR-V4 RTN; MTP 3; i8 KV; max-num-seqs 4; effort xhigh | 74 | 99K tok, 20 min | 115.1 (BB 2026-11-24, native 2.2.0-114) | 288 ms | 105.3 (image 2.2.0) | ~3.0-3.7K @2-64K, 2.9K @128K, 3.2K @250K | 262,144 (KV pool 323K tok) | 20.71 / 16.05 / 5.15 GiB | 48.6 GiB (host pool 44.4 GiB) | 113 GB |
 
+| `coder390` (2026-11-27) | Radiance 2.3.0 native; nerkyor Qwen3.8-27B Coder390-EfficientThink, **dense**, GPTQ W4A16 g128 made here from BF16, self-calibrated (its own 89 answers at xhigh), nerkyor's DFlash2 drafter (FP8 -> bf16 -> rotated int8), 7 draft tokens; i8 KV; max-num-seqs 4; effort xhigh | not run (GSM8K-200 0.895) | - | 129.1 (BB 2026-11-27) | 88 ms | 195.0 | ~2.3-2.8K @2-64K | 262,144 (KV pool 312K tok) | 16.48 / - / 10.87 GiB | 8.5 GiB | 18.6 GiB container (+ 76 GB build inputs, KEEP.md) |
+
 Smarts detail and reasons: `results/quality/smarts/2026-11-27/scores.md`.
 
 ## Reading it (2026-11-27)
