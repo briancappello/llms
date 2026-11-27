@@ -1,0 +1,8 @@
+ds41-coder192        p1-duration  20/20  
+ds41-coder192        p3-lru       9/9  
+ds41                 p1-duration  20/20  
+ds41                 p3-lru       9/9  
+coder-3.8fn          p1-duration  20/20  
+coder-3.8fn          p3-lru       9/9  
+fn-uncensored-rtn    p1-duration  20/20  
+fn-uncensored-rtn    p3-lru       9/9  
