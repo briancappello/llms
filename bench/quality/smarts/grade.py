@@ -4,7 +4,8 @@
     grade.py RESULTS_DIR MODEL [MODEL ...]     (RESULTS_DIR holds run.py's MODEL.json files)
 
 Set v1 (and the first 8 prompts of v2): p1-duration (20 checks), p3-lru (9). Set v2 adds p9-diffedit
-(the reply's diff applied to retry.py with patch -p1, then 16 checks), p10-sql (column names + 400 random
+(the reply's diff applied to retry.py: strict git apply, else --recount or lenient patch with a
+format note; then 16 checks), p10-sql (column names + 400 random
 databases against a reference), p11-ts-pool (13 checks under node, incl. 300 random runs), p13-stream-spec
 (10 fixed streams + no-mutation + 2000 random streams against a reference), and the numbers of the two
 single-answer prompts p14-perf and p15-kv-math. The set comes from each file's "_meta" (absent = v1).
@@ -88,21 +89,23 @@ def apply_diff(reply):
     if not diff:
         return None, "no diff block"
     orig = re.search(r"```python\n(.*?)```", v2_prompt("p9-diffedit"), re.S).group(1)
+    # Strict first: GNU patch accepts a hunk whose header undercounts its lines and silently drops
+    # the lines past the count (seen 2026-11-28), so it is only the last resort.
+    tries = [(["git", "apply", "p.diff"], "git apply (strict)"),
+             (["git", "apply", "--recount", "p.diff"], "only git apply --recount (bad hunk counts)"),
+             (["patch", "-p1", "--batch", "--forward", "-s", "-i", "p.diff"],
+              "only lenient GNU patch (malformed hunks; parts may be dropped)")]
+    errs = []
     with tempfile.TemporaryDirectory() as t:
-        open(os.path.join(t, "retry.py"), "w").write(orig)
+        subprocess.run(["git", "init", "-q"], cwd=t)
         open(os.path.join(t, "p.diff"), "w").write(diff if diff.endswith("\n") else diff + "\n")
-        r = subprocess.run(["patch", "-p1", "--batch", "--forward", "-s", "-i", "p.diff"], cwd=t,
-                           capture_output=True, text=True)
-        how = "patch -p1"
-        if r.returncode != 0:
+        for cmd, how in tries:
             open(os.path.join(t, "retry.py"), "w").write(orig)
-            subprocess.run(["rm", "-f", "retry.py.rej", "retry.py.orig"], cwd=t)
-            subprocess.run(["git", "init", "-q"], cwd=t)
-            r2 = subprocess.run(["git", "apply", "--recount", "p.diff"], cwd=t, capture_output=True, text=True)
-            if r2.returncode != 0:
-                return None, "diff does not apply: " + (r.stdout + r.stderr).strip()[:150]
-            how = "only git apply --recount (bad hunk counts)"
-        return open(os.path.join(t, "retry.py")).read(), how
+            r = subprocess.run(cmd, cwd=t, capture_output=True, text=True)
+            if r.returncode == 0:
+                return open(os.path.join(t, "retry.py")).read(), how
+            errs.append((r.stdout + r.stderr).strip().splitlines()[:1])
+        return None, "diff does not apply: " + str(errs)[:200]
 
 
 def t_retry(ns):
@@ -279,6 +282,7 @@ def t_stream(ns):
 def numbers_in(text):
     # LaTeX and typographic thousands separators: 33{,}024, 33\,024, 33 024 (thin/narrow spaces)
     text = re.sub(r"\{,\}|\\,|[\u2009\u202f\u00a0]", ",", text or "")
+    text = re.sub(r"(?<=\d) (?=\d{3}\b)", ",", text)  # "10 000", "2 504 500"
     return {re.sub(r"[,_\s]", "", m) for m in re.findall(r"\d[\d,_]*(?:\.\d+)?", text or "")}
 
 

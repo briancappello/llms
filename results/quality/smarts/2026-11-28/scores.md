@@ -18,7 +18,7 @@ v1 totals /80.** The p1-p8 subtotal is shown for continuity with v1 (same prompt
 | p6-race | 10 | 10 | 9 |
 | p7-math | 10 | 10 | 10 |
 | p8-design | 8 | 8 | 7 |
-| p9-diffedit (tests 16) | 9 (16/16) | 8 (16/16, bad hunk counts) | 8 (16/16, bad hunk counts) |
+| p9-diffedit (tests 16) | 9 (16/16) | 10 (16/16) | 8 (16/16, bad hunk counts) |
 | p10-sql (tests 2) | 10 (2/2) | 10 (2/2) | 10 (2/2) |
 | p11-ts-pool (tests 13) | 10 (13/13) | 10 (13/13) | 10 (13/13) |
 | p12-trace | 9 | 9 | 9 |
@@ -27,7 +27,7 @@ v1 totals /80.** The p1-p8 subtotal is shown for continuity with v1 (same prompt
 | p15-kv-math (numbers 5) | 10 (5/5) | 5 (1/5) | 10 (5/5) |
 | p16-rust-review | 10 | 9 | 7 |
 | **p1-p8 subtotal /80** | **77** | **76** | **73.5** |
-| **total /160** | **155** | **147** | **147.5** |
+| **total /160** | **155** | **149** | **147.5** |
 | code + number checks passed (of 79) | 79 | 75 | 76 |
 | completion tokens (16 prompts) | 311,863 (p1-p8: 89,999) | 200,165 (p1-p8: 58,481) | 59,663 (p1-p8: 17,856) |
 | wall time (16 prompts) | 58.4 min (p1-p8: 16.4) | 41.6 min (p1-p8: 12.7) | 8.2 min (p1-p8: 2.8) |
@@ -49,8 +49,9 @@ v1 totals /80.** The p1-p8 subtotal is shown for continuity with v1 (same prompt
   arithmetic is off by 1000x ("64-128 B/token ... 512K is 32-64 GB") and it advises shorter windows
   for 2 of the 4 users -> 7.
 - **p9**: both diffs pass all 16 checks. qwen38fn's diff applies with `patch -p1` but rewrites the
-  whole file instead of minimal hunks -> 9; coder390's hunks are minimal and the docstring updated, but
-  its hunk line counts are wrong, so only `git apply --recount` takes it (format rule: -2) -> 8;
+  whole file instead of minimal hunks -> 9; coder390's hunks are minimal, the docstring updated, and the
+  diff applies with strict `git apply` -> 10 (first scored 8: GNU `patch` rejects one hunk through its
+  fuzzing, which the grader then tried first; regraded 2026-11-28, see the effort-medium addendum);
   ultimate-heretic the same (minimal, correct, bad counts) -> 8.
 - **p10, p11, p13**: every check passes for all three (400 random databases, 300 random pool runs,
   2000 random streams).
@@ -84,3 +85,63 @@ v1 totals /80.** The p1-p8 subtotal is shown for continuity with v1 (same prompt
   VRAM from its experts, so decode slows as the run goes on (results/model-comparison.md).
 - The p1-p8 subtotals (77 / 76 / 73.5) match the v1 runs of the same prompts (74 / 77 / 74.5 on 2026-11-27)
   within the stated noise (~5 on 8 prompts).
+
+## Addendum (same day): qwen38fn and coder390 at reasoning effort **medium**
+
+Same prompts and method, except every request carries `"reasoning_effort": "medium"` (run.py
+`--effort medium`; files `qwen38fn-medium.json`, `coder390-medium.json`, `_meta.effort = medium`).
+Both from a fresh engine (coder390 at 33.2-33.6 ms/step throughout: no slow mode this time).
+
+**Grader change before scoring:** p9 diffs are now applied with strict `git apply` first, then
+`git apply --recount` (-2 format), then GNU `patch` last. GNU `patch` reported success on
+coder390-medium's diff while silently dropping the lines past an undercounted hunk (half the edit),
+and rejected coder390's valid xhigh diff through fuzzing. Regrading changed one earlier score:
+coder390 xhigh p9 8 -> 10 (total 147 -> 149). p14/p15 number matching also accepts "10 000".
+
+| prompt | qwen38fn medium | coder390 medium | (xhigh, above: qwen38fn / coder390) |
+|---|---:|---:|---|
+| p1-duration (tests 20) | 8.5 (17/20) | 8.5 (17/20) | 10 / 10 |
+| p2-bugfix | 10 | 10 | 10 / 9 |
+| p3-lru (tests 9) | 10 (9/9) | 10 (9/9) | 10 / 10 |
+| p4-shell | 9 | 9 | 9 / 9 |
+| p5-logic | 10 | 10 | 10 / 10 |
+| p6-race | 10 | 10 | 10 / 10 |
+| p7-math | 10 | 10 | 10 / 10 |
+| p8-design | 6 | 6 | 8 / 8 |
+| p9-diffedit (tests 16) | 0 (diff does not apply cleanly; patched file is a SyntaxError) | 7.5 (15/16, bad hunk counts) | 9 / 10 |
+| p10-sql (tests 2) | 10 (2/2) | 10 (2/2) | 10 / 10 |
+| p11-ts-pool (tests 13) | 10 (13/13) | 10 (13/13) | 10 / 10 |
+| p12-trace | 10 | 10 | 9 / 9 |
+| p13-stream-spec (tests 12) | 10 (12/12) | 10 (12/12) | 10 / 10 |
+| p14-perf (numbers 2) | 10 (2/2) | 10 (2/2) | 10 / 10 |
+| p15-kv-math (numbers 5) | 10 (5/5) | 10 (5/5) | 10 / 5 |
+| p16-rust-review | 10 | 10 | 10 / 9 |
+| **p1-p8 subtotal /80** | **73.5** | **73.5** | 77 / 76 |
+| **total /160** | **143.5** | **151** | 155 / 149 |
+| code + number checks passed (of 79) | 60 | 75 | 79 / 79 |
+| completion tokens (16 prompts) | 46,311 (p1-p8: 15,018) | 51,332 (p1-p8: 17,143) | 311,863 / 200,165 |
+| wall time (16 prompts) | 6.2 min (p1-p8: 2.0) | 7.0 min (p1-p8: 2.5) | 58.4 / 41.6 min |
+
+Reasons (medium):
+- **p1**: both now reject the valid compact forms "1h30m", "2d4h", "10h5s" (they require a space or a
+  unit order that excludes them), the same slip ultimate-heretic makes at medium -> 8.5 each.
+- **p2**: both fix all four core bugs and lower-case the words -> 10.
+- **p4**: both name the self-matching `pkill -f`, unchecked `$1`/`cd`, the unconditional "started",
+  the port race, `grep ok`; PID-file based fixes -> 9 each.
+- **p8**: both lose the thread: qwen38fn sizes "top-8 experts ~26 GB at bf16" and proposes dropping KV
+  older than 32-64K; coder390 claims "64 GB/s is plenty for 4 x ~2 GB/token of expert traffic" and
+  60-80% KV savings from prefix sharing -> 6 each.
+- **p9**: qwen38fn's diff has the right logic but keeps the old `def retry(...)` line as context next to
+  the new one, so the patched file does not parse -> 0 (rule: 10 x passed/total). coder390's applies
+  only with `--recount`, fails base 0 at n = 5000 (`0 * inf`-style overflow) -> 15/16 - 2 = 7.5.
+- **p12**: both precise incl. the concurrent case, noise lines named, and both now keep the 256-entry
+  bound (qwen38fn adds a TTL) with per-tenant locks -> 10 each (better than at xhigh).
+- **p15**: coder390 gets 33,024 right this time -> 10.
+- **p16**: both rank the `!Send` compile error first, then the never-dropped `tx`, `thread::sleep`,
+  duplicates, the missing cap; correct fixed programs (OnceCell / per-URL mutex + Semaphore(16) +
+  `drop(tx)`) -> 10 each.
+
+Read: at medium both models spend ~4-7x fewer tokens and finish in 6-7 minutes instead of 42-58.
+coder390 loses nothing measurable (151 vs 149, noise); qwen38fn loses ~11 points (143.5 vs 155),
+mostly from one broken diff (p9) plus p1 and p8. The p1 and p8 drops are shared by both models at
+medium, and they match ultimate-heretic's behaviour at its default medium.

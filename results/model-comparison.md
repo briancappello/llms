@@ -58,8 +58,9 @@ streaming-protocol spec, complexity count, KV arithmetic, async Rust review), 6 
 | | `qwen38fn` | `coder390` | `ultimate-heretic` |
 |---|---|---|---|
 | model | Qwen3.8-Flash-Next MoE, uncensored (davetha IQR-V4 RTN), MTP 3 | Qwen3.8-27B dense coding fine-tune, W4A16 GPTQ + DFlash2 (7) | Qwen3.8-27B dense, uncensored (DavidAU), W4A16 GPTQ + DFlash2 (7) |
-| smarts v2 /160 (p1-p8 /80) | **155** (77) | 147 (76) | 147.5 (73.5) |
+| smarts v2 /160 (p1-p8 /80) | **155** (77) | 149 (76) | 147.5 (73.5) |
 | code + number checks (of 79) | 79 | 75 (p15 arithmetic) | 76 (p1 parser) |
+| smarts v2 at effort **medium** /160 (checks; cost) | 143.5 (60/79: one broken diff; 46K tok, 6.2 min) | **151** (75/79; 51K tok, 7.0 min) | (its default: the row above) |
 | smarts v2 cost | 312K tok, 58.4 min | 200K tok, 41.6 min (in slow mode, below) | 60K tok, 8.2 min |
 | BB --quick weighted decode | 111.3 t/s | 116.2 t/s (129.1 on 11-27) | 134.6 t/s (126.2 on 11-27) |
 | TTFT p50 | 302 ms | 88 ms | 86 ms |
@@ -91,6 +92,11 @@ Notes:
   at junction 94-97 C (logged every 5 s) starts later and does not slow heretic, so heat is not the
   cause. Not diagnosed further; restart the engine before a speed comparison and check
   ms/step = predicted_ms / (draft_n / 7) in replies.
+- Effort medium (rerun 2026-11-28 at the user's request): coder390 151 vs 149 at xhigh -- no loss
+  at a quarter of the tokens and a sixth of the time; qwen38fn 143.5 vs 155 (a broken p9 diff, the
+  p1 parser, a weaker p8). Both at medium reject the compact duration forms ultimate-heretic rejects.
+  The grader now applies p9 diffs with strict `git apply` first (GNU `patch` had silently dropped
+  half of one diff and rejected a valid one); that regrade moved coder390 xhigh from 147 to 149.
 - Smarts: the three are within noise of each other on p1-p8; on the new eight qwen38fn makes no
   mistake, coder390 slips on the KV arithmetic, ultimate-heretic on the Rust `Send` reasoning and
   (again) its duration parser. ultimate-heretic is ~5-7x cheaper per probe at effort medium.

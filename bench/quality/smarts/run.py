@@ -8,6 +8,8 @@ effort) apply, and there is no max_tokens, so a thinking model finishes on its o
 time, never retried (a failure is recorded and the next prompt runs). Resumable: prompts already in
 OUT are skipped. --set picks the prompt set (v1: prompts.json, 8 prompts; v2: prompts-v2.json, 16); the
 set is stored in OUT under "_meta" and a file of another set is refused, so v1 and v2 never mix.
+--effort E adds "reasoning_effort": E to every request (an override of the configured default); it is
+stored in "_meta" too, and a file run at another effort is refused.
 """
 import argparse, datetime, json, os, sys, time, urllib.request
 
@@ -30,6 +32,7 @@ def main():
     ap.add_argument("--endpoint", default="http://127.0.0.1:18080/v1")
     ap.add_argument("--out")
     ap.add_argument("--set", default="v1", choices=["v1", "v2"], help="prompt set (default v1)")
+    ap.add_argument("--effort", help="send this reasoning_effort (default: none sent, the model's configured default)")
     ap.add_argument("--only", help="comma-separated prompt ids to run (e.g. one test prompt first)")
     ap.add_argument("--timeout", type=float, default=3600.0,
                     help="per request, seconds (a thinking DeepSeek reply took up to ~5 min)")
@@ -42,7 +45,9 @@ def main():
     got = out.get("_meta", {}).get("set", "v1") if out else a.set
     if got != a.set:
         sys.exit(f"{out_path} holds prompt set {got}, not {a.set}: use another --out")
-    out["_meta"] = {"set": a.set}
+    if out and out.get("_meta", {}).get("effort") != a.effort:
+        sys.exit(f"{out_path} was run with effort {out.get('_meta', {}).get('effort')}, not {a.effort}: use another --out")
+    out["_meta"] = {"set": a.set, "effort": a.effort}
     only = set(a.only.split(",")) if a.only else None
     for p in prompts:
         if p["id"] in out and "error" not in out[p["id"]]:
@@ -50,6 +55,8 @@ def main():
         if only and p["id"] not in only:
             continue
         body = {"model": a.model, "messages": [{"role": "user", "content": p["prompt"]}]}
+        if a.effort:
+            body["reasoning_effort"] = a.effort
         t0 = time.time()
         req = urllib.request.Request(a.endpoint + "/chat/completions", data=json.dumps(body).encode(),
                                      headers={"content-type": "application/json"})
