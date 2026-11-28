@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Smarts probe: send every prompt in prompts.json to one model and save the replies.
 
-    run.py MODEL [--endpoint http://127.0.0.1:18080/v1] [--out results/quality/smarts/<date>/MODEL.json]
+    run.py MODEL [--set v1|v2] [--endpoint http://127.0.0.1:18080/v1] [--out results/quality/smarts/<date>/MODEL.json]
 
 Requests carry only the model and the message: the model's configured defaults (sampler, reasoning
 effort) apply, and there is no max_tokens, so a thinking model finishes on its own. One request at a
 time, never retried (a failure is recorded and the next prompt runs). Resumable: prompts already in
-OUT are skipped.
+OUT are skipped. --set picks the prompt set (v1: prompts.json, 8 prompts; v2: prompts-v2.json, 16); the
+set is stored in OUT under "_meta" and a file of another set is refused, so v1 and v2 never mix.
 """
 import argparse, datetime, json, os, sys, time, urllib.request
 
@@ -14,21 +15,39 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 
+def load_prompts(name):
+    """The prompt list of set v1 (prompts.json) or v2 (prompts-v2.json)."""
+    if name == "v1":
+        return json.load(open(os.path.join(HERE, "prompts.json")))
+    d = json.load(open(os.path.join(HERE, f"prompts-{name}.json")))
+    assert d["version"] == name
+    return d["prompts"]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
     ap.add_argument("--endpoint", default="http://127.0.0.1:18080/v1")
     ap.add_argument("--out")
+    ap.add_argument("--set", default="v1", choices=["v1", "v2"], help="prompt set (default v1)")
+    ap.add_argument("--only", help="comma-separated prompt ids to run (e.g. one test prompt first)")
     ap.add_argument("--timeout", type=float, default=3600.0,
                     help="per request, seconds (a thinking DeepSeek reply took up to ~5 min)")
     a = ap.parse_args()
     out_path = a.out or os.path.join(REPO, "results/quality/smarts",
                                      datetime.date.today().isoformat(), f"{a.model}.json")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    prompts = json.load(open(os.path.join(HERE, "prompts.json")))
+    prompts = load_prompts(a.set)
     out = json.load(open(out_path)) if os.path.exists(out_path) else {}
+    got = out.get("_meta", {}).get("set", "v1") if out else a.set
+    if got != a.set:
+        sys.exit(f"{out_path} holds prompt set {got}, not {a.set}: use another --out")
+    out["_meta"] = {"set": a.set}
+    only = set(a.only.split(",")) if a.only else None
     for p in prompts:
         if p["id"] in out and "error" not in out[p["id"]]:
+            continue
+        if only and p["id"] not in only:
             continue
         body = {"model": a.model, "messages": [{"role": "user", "content": p["prompt"]}]}
         t0 = time.time()

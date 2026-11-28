@@ -1,0 +1,191 @@
+{
+  "summary": {
+    "model": "qwen38fn",
+    "total": 15,
+    "found": 15,
+    "recall_pct": 100.0,
+    "recall_by_depth": {
+      "32768": "3/3",
+      "131072": "3/3",
+      "262144": "3/3",
+      "400000": "3/3",
+      "500000": "3/3"
+    },
+    "elapsed_s": 858.0
+  },
+  "results": [
+    {
+      "depth": 32768,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 109,
+      "answer": "7429-XKQ",
+      "latency_s": 5.7
+    },
+    {
+      "depth": 32768,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 108,
+      "answer": "7429-XKQ",
+      "latency_s": 3.1
+    },
+    {
+      "depth": 32768,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 108,
+      "answer": "7429-XKQ",
+      "latency_s": 4.3
+    },
+    {
+      "depth": 131072,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 106,
+      "answer": "7429-XKQ",
+      "latency_s": 5.2
+    },
+    {
+      "depth": 131072,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 102506,
+      "answer": "7429-XKQ",
+      "latency_s": 42.3
+    },
+    {
+      "depth": 131072,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 53355,
+      "answer": "7429-XKQ",
+      "latency_s": 13.7
+    },
+    {
+      "depth": 262144,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 258158,
+      "answer": "7429-XKQ",
+      "latency_s": 61.7
+    },
+    {
+      "depth": 262144,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 147567,
+      "answer": "7429-XKQ",
+      "latency_s": 38.1
+    },
+    {
+      "depth": 262144,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 131181,
+      "answer": "7429-XKQ",
+      "latency_s": 35.0
+    },
+    {
+      "depth": 400000,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 396013,
+      "answer": "7429-XKQ",
+      "latency_s": 109.9
+    },
+    {
+      "depth": 400000,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 203502,
+      "answer": "7429-XKQ",
+      "latency_s": 58.2
+    },
+    {
+      "depth": 400000,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 170733,
+      "answer": "7429-XKQ",
+      "latency_s": 49.9
+    },
+    {
+      "depth": 500000,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 496013,
+      "answer": "7429-XKQ",
+      "latency_s": 148.2
+    },
+    {
+      "depth": 500000,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 496013,
+      "answer": "7429-XKQ",
+      "latency_s": 144.6
+    },
+    {
+      "depth": 500000,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 496013,
+      "answer": "7429-XKQ",
+      "latency_s": 135.7
+    }
+  ],
+  "meta": {
+    "date": "2026-11-28",
+    "engine": "Radiance 2.3.0 native via llama-swap",
+    "config": "~/.config/llms/radiance/qwen38fn.yaml: rope-scaling yarn:2, max-model-len 524288, host-pool-mib 59904, i8 KV, MTP 3, effort xhigh (default)",
+    "corpus": "first 2.2 MB of the concatenated ~/dev/radiance sources (core arch plugin libr4d libavx libref, *.cpp *.h *.hip, sorted)",
+    "max_tokens": 8192,
+    "note": "prompt_tokens is the uncached part (timings.prompt_n); the 32K rows overlapped a second (killed) copy of this run, so their latencies are not prefill times"
+  }
+}

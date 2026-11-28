@@ -1,0 +1,25 @@
+{
+  "summary": {
+    "model": "ultimate-heretic",
+    "total": 1,
+    "found": 1,
+    "recall_pct": 100.0,
+    "recall_by_depth": {
+      "250000": "1/1"
+    },
+    "elapsed_s": 202.1
+  },
+  "results": [
+    {
+      "depth": 250000,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 250066,
+      "answer": "7429-XKQ",
+      "latency_s": 201.6
+    }
+  ]
+}

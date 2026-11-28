@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Side-by-side HTML page of the smarts probe: each prompt, then every model's answer in its own column.
 
-    compare_html.py RESULTS_DIR MODEL [MODEL ...] [-o OUT.html]
+    compare_html.py RESULTS_DIR MODEL [MODEL ...] [--set v1|v2] [-o OUT.html]
 
 RESULTS_DIR holds run.py's MODEL.json files and (optionally) scores.md, whose score table is shown
 per prompt. Answers are rendered as Markdown (headings, lists, tables, code blocks) with a small
@@ -126,11 +126,17 @@ def main():
     ap.add_argument("dir")
     ap.add_argument("models", nargs="+")
     ap.add_argument("-o", "--out")
+    ap.add_argument("--set", default=None, choices=["v1", "v2"], help="prompt set (default: the results' own)")
     ap.add_argument("--reasoning-chars", type=int, default=60000,
                     help="thinking shown per answer (head and tail beyond this; a loop can be 1M+ chars)")
     a = ap.parse_args()
-    prompts = json.load(open(os.path.join(HERE, "prompts.json")))
     data = {m: json.load(open(os.path.join(a.dir, f"{m}.json"))) for m in a.models}
+    sets = {d.get("_meta", {}).get("set", "v1") for d in data.values()}
+    if len(sets) > 1 or (a.set and {a.set} != sets):
+        raise SystemExit(f"results mix prompt sets {sorted(sets)}: compare one set at a time")
+    from run import load_prompts
+    prompt_set = sets.pop()
+    prompts = load_prompts(prompt_set)
     score, score_md = scores_from(os.path.join(a.dir, "scores.md"))
     out = a.out or os.path.join(a.dir, "compare-" + "-vs-".join(a.models) + ".html")
 
@@ -145,7 +151,7 @@ def main():
 
     cols = f"grid-template-columns:repeat({len(a.models)},minmax(0,1fr))"
     body = [f"<header><h1>Smarts probe side by side: {' vs '.join(map(html.escape, a.models))}</h1>"
-            f"<p>{html.escape(os.path.abspath(a.dir))} &middot; method: bench/quality/smarts/README.md &middot; "
+            f"<p>{html.escape(os.path.abspath(a.dir))} &middot; prompt set {prompt_set} &middot; method: bench/quality/smarts/README.md &middot; "
             f"one run per prompt, models served as configured in llama-swap</p></header>",
             "<nav>" + "".join(f'<a href="#{p["id"]}">{p["id"]}</a>' for p in prompts) + '<a href="#scores">scores &amp; reasons</a></nav>']
     for p in prompts:

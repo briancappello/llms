@@ -1,0 +1,24 @@
+qwen38fn             p1-duration      20/20  
+qwen38fn             p3-lru           9/9  
+qwen38fn             p9-diffedit      16/16  [applied by patch -p1] 
+qwen38fn             p10-sql          2/2  
+qwen38fn             p11-ts-pool      13/13  
+qwen38fn             p13-stream-spec  12/12  
+qwen38fn             p14-perf         2/2  
+qwen38fn             p15-kv-math      5/5  
+coder390             p1-duration      20/20  
+coder390             p3-lru           9/9  
+coder390             p9-diffedit      16/16  [applied by only git apply --recount (bad hunk counts)] 
+coder390             p10-sql          2/2  
+coder390             p11-ts-pool      13/13  
+coder390             p13-stream-spec  12/12  
+coder390             p14-perf         2/2  
+coder390             p15-kv-math      1/5  missing 33024; missing 314576; missing 70464307200; missing 65.625|65.63|65.62
+ultimate-heretic     p1-duration      17/20  '1h30m' raised ValueError; '2d4h' raised ValueError; '10h5s' raised ValueError
+ultimate-heretic     p3-lru           9/9  
+ultimate-heretic     p9-diffedit      16/16  [applied by only git apply --recount (bad hunk counts)] 
+ultimate-heretic     p10-sql          2/2  
+ultimate-heretic     p11-ts-pool      13/13  
+ultimate-heretic     p13-stream-spec  12/12  
+ultimate-heretic     p14-perf         2/2  
+ultimate-heretic     p15-kv-math      5/5  

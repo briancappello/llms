@@ -6,7 +6,7 @@ Goal: find the balance between speed, smarts and resource use (CPU/GPU/RAM/VRAM/
 
 **Add a row for every new model or config.** Method:
 - speed: BetterBench `--quick` (`~/dev/better-bench`, ~20-30 min a model; runs in `~/.betterbench/runs/`);
-- smarts: `bench/quality/smarts/` (8 prompts, agent-judged /80, see its README; ~10-60 min a model);
+- smarts: `bench/quality/smarts/` (set v1: 8 prompts /80; set v2 since 2026-11-28: 16 prompts /160; agent-judged, see its README; never compare v1 and v2 totals);
 - resources: the engine's startup report (Radiance `GET /diagnostics` on the engine port; Strata's
   log), `VmLck` from `/proc/<pid>/status`, `du -sh` of the model files.
 Keep the method fixed; if you change it, say so in the row and do not compare across the change.
@@ -40,6 +40,60 @@ fell from 138.8 (2.2.0) to 126.2. Not yet diagnosed (Radiance 2.3.0 change or a 
 on that start); re-run before reading it as a regression.
 
 Smarts detail and reasons: `results/quality/smarts/2026-11-27/scores.md`.
+
+## 2026-11-28: 512K for qwen38fn (YaRN), Radiance 2.3.0 re-bench, smarts v2 (16 prompts, /160)
+
+What changed: `qwen38fn` now runs static YaRN x2 (`rope-scaling: yarn:2`, `max-model-len: 524288`)
+with `host-pool-mib: 59904`, which moves nearly every expert to pinned host RAM and gives the VRAM to
+one **shared KV pool of 1,212,248 tokens** (2.3 full 512K sessions across its 4 sequences; was 323K).
+NIAH 15/15 at 32K-500K (`results/quality/niah-qwen38fn-yarn512k.json`). KV streaming
+(`kv-resident`) was measured and rejected: it gives 2/3/4 guaranteed 512K sessions at 60.5/68.2/75.9
+GiB locked but decodes ~95 t/s at short context (145 without). The 27B dense models **stay at
+262,144** (user decision): dense attention cannot stream, i8 KV is 32.25 KiB/token, so one 512K
+session (~16.4 GiB) does not fit beside 16.5 GiB of weights; with YaRN the pool would be 310K tokens.
+Smarts set v2 = v1's 8 prompts + 8 new ones (diff edit, SQL, TypeScript pool, stack-trace debugging,
+streaming-protocol spec, complexity count, KV arithmetic, async Rust review), 6 machine-checked
+(79 checks); details `bench/quality/smarts/README.md`, scores `results/quality/smarts/2026-11-28/scores.md`.
+
+| | `qwen38fn` | `coder390` | `ultimate-heretic` |
+|---|---|---|---|
+| model | Qwen3.8-Flash-Next MoE, uncensored (davetha IQR-V4 RTN), MTP 3 | Qwen3.8-27B dense coding fine-tune, W4A16 GPTQ + DFlash2 (7) | Qwen3.8-27B dense, uncensored (DavidAU), W4A16 GPTQ + DFlash2 (7) |
+| smarts v2 /160 (p1-p8 /80) | **155** (77) | 147 (76) | 147.5 (73.5) |
+| code + number checks (of 79) | 79 | 75 (p15 arithmetic) | 76 (p1 parser) |
+| smarts v2 cost | 312K tok, 58.4 min | 200K tok, 41.6 min (in slow mode, below) | 60K tok, 8.2 min |
+| BB --quick weighted decode | 111.3 t/s | 116.2 t/s (129.1 on 11-27) | 134.6 t/s (126.2 on 11-27) |
+| TTFT p50 | 302 ms | 88 ms | 86 ms |
+| aggregate t/s at 2 / 4 | 71.5 / 74.6 | 154.0 / 174.6 | 204.6 / 209.2 |
+| prefill (BB 2K-64K; deepest) | 1.8K-4.5K (4.3K @32K, 3.9K @64K); 500K cold: 3.4-4.2K t/s, decode ~55 t/s there | 2.3K-2.8K @2-64K (deeper not measured) | 2.3K-2.9K @2-64K; 250K cold: ~1.25K t/s (NIAH found, `niah-ultimate-heretic-250k.json`) |
+| context; KV pool | 524,288 (YaRN x2); 1.21M tokens shared = 2.3 x 512K | 262,144; 312K = 0.6 x 512K (1.2 x 262K) | 262,144; 312K = 0.6 x 512K |
+| VRAM | weights 5.46 GiB (experts 0.82) / KV 16.95 GiB | 16.48 / 10.87 GiB | 16.48 / 10.87 GiB |
+| locked RAM (VmLck) | 64.4 GiB (host pool 59.65 GiB) | 8.5 GiB | 8.5 GiB |
+| disk | 113 GiB (HF cache) | 19 GiB container (+ build inputs, KEEP.md) | 19 GiB container |
+| default effort | xhigh | xhigh | medium |
+| censorship | uncensored (abliterated) | stock | uncensored |
+
+BetterBench runs: `~/.betterbench/runs/20261128-061328-qwen38fn-radiance-2-3-0-yarn512k`,
+`20261128-074112-coder390-radiance-2-3-0-ctx262k`, `20261128-085010-ultimate-heretic-radiance-2-3-0-ctx262k`.
+
+Notes:
+- **qwen38fn's speed depends on what the pool holds.** Idle KV blocks are lent to the experts, so
+  a fresh start decodes ~145 t/s on short replies; finished conversations stay cached (prefix-cache
+  TTL 3600 s) and take that VRAM back. A BB run right after the 500K NIAH test (pool 58-75% held)
+  measured 54.3 t/s (kept as `...-yarn512k-after-niah-pool58pct`); the clean run above still had
+  its concurrency phase after the prefill phase filled the pool to 75%, which is why its 2/4-way
+  numbers (71.5/74.6) are below the 2.2.0 image's 101/105. Expect deep sessions to slow every
+  session until they expire; `DELETE /sessions/<label>` or a shorter `prefix-cache-ttl` frees them.
+- **The 41.6 ms decode-step anomaly is a sticky per-instance slow mode, not the categories.**
+  It reproduced on coder390 (reasoning and summarization at 41.9 ms; then 15 of its 16 smarts
+  replies at 41.7-42.9 ms in the same process) but not on ultimate-heretic (33.2 ms everywhere,
+  134.6 t/s vs 126.2 on 2026-11-27 and 138.8 on 2.2.0). It starts mid-run and stays until the
+  engine restarts; the ratio is 1.26 at unchanged tokens/update. The card's clock drop to ~2.3 GHz
+  at junction 94-97 C (logged every 5 s) starts later and does not slow heretic, so heat is not the
+  cause. Not diagnosed further; restart the engine before a speed comparison and check
+  ms/step = predicted_ms / (draft_n / 7) in replies.
+- Smarts: the three are within noise of each other on p1-p8; on the new eight qwen38fn makes no
+  mistake, coder390 slips on the KV arithmetic, ultimate-heretic on the Rust `Send` reasoning and
+  (again) its duration parser. ultimate-heretic is ~5-7x cheaper per probe at effort medium.
 
 ## Reading it (2026-11-27)
 
@@ -85,6 +139,8 @@ our exact `ds41-coder192` recipe (bakon3 UD-IQ1_S + ISTA's 192-expert prune).
 ## Open items
 
 - BetterBench for `ds41` (Strata) was never run; the user chose not to run it on 2026-11-27.
-- `fn-uncensored-rtn` and `coder-3.8fn` BetterBench numbers predate Radiance 2.3.0 / current Strata.
+- `coder-3.8fn` BetterBench numbers predate current Strata (qwen38fn re-benched on 2.3.0 2026-11-28).
+- Diagnose the 27B 41.9 ms/step slow mode (sticky until restart; seen on coder390 twice, heretic once).
+- qwen38fn: measure 2/4-way decode with 4 live deep sessions (the real 512K use), and a `prefix-cache-ttl` that keeps the experts fed.
 - `ds41-coder192`: try `max-num-seqs` / KV split effects, spec-ngram for code edits; a second probe
   run would show whether the Go slip is a pattern.
