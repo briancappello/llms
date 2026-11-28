@@ -670,7 +670,10 @@ class ModelManager:
         if not isinstance(choices, list) or not choices or not all(
             isinstance(c, dict) and isinstance(c.get("message"), dict)
             and c["message"].get("role") == "assistant"
-            and (isinstance(c["message"].get("content"), str)
+            # A reasoning model can spend the one-token budget on its hidden reasoning-start token
+            # (vLLM: content and reasoning both null), which is still a served completion.
+            and (c.get("finish_reason") == "length"
+                 or isinstance(c["message"].get("content"), str)
                  or isinstance(c["message"].get("reasoning_content"), str)
                  or isinstance(c["message"].get("reasoning"), str)  # MLX servers
                  or (isinstance(c["message"].get("tool_calls"), list) and c["message"]["tool_calls"]

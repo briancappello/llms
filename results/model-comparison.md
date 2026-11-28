@@ -11,6 +11,16 @@ Goal: find the balance between speed, smarts and resource use (CPU/GPU/RAM/VRAM/
   log), `VmLck` from `/proc/<pid>/status`, `du -sh` of the model files.
 Keep the method fixed; if you change it, say so in the row and do not compare across the change.
 
+## Decision (2026-11-28): `inkling-2-mini` is the default
+
+`inkling-2-mini` (Paiton image, fp8 KV, 2 x 262K) replaces `qwen38fn` as taichi's default model
+(llama-swap preload; pi's default via `llms use inkling-2-mini --sync-clients`). User decision after
+the measurements in the 2026-11-28 Inkling section below: fastest at short context (155 t/s, 300 t/s
+4-way), smarts v2 151/160 at medium with 79/79 checks, NIAH 12/12 to 480K, two concurrent 250K
+sessions with no preemption and cached follow-ups. Known costs: the llms companions stop while it is
+loaded (they had no traffic in the 3 days before), a closed-source container (no bare-metal build),
+and bare-harness tool calling 19/22 (it explores first). `qwen38fn` and the others stay registered.
+
 ## Decision (2026-11-27)
 
 `fn-uncensored-rtn` was kept, **renamed `qwen38fn`** and made taichi's default model (preloaded by

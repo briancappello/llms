@@ -632,6 +632,10 @@ class APITests(IsolatedTest):
             with self.subTest(message=message):
                 self.response({"choices": [{"message": message}]})
                 self.manager.use("real-id")
+        # vLLM reasoning model: the one token is the hidden reasoning-start token.
+        self.response({"choices": [{"message": {"role": "assistant", "content": None, "reasoning": None},
+                                    "finish_reason": "length"}]})
+        self.manager.use("real-id")
         for message in ({"role": "assistant", "content": None, "reasoning": 5},
                         {"role": "user", "content": None, "reasoning": "x"}):
             self.response({"choices": [{"message": message}]})
