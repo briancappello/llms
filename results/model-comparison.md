@@ -70,7 +70,7 @@ streaming-protocol spec, complexity count, KV arithmetic, async Rust review), 6 
 | VRAM | weights 5.46 GiB (experts 0.82) / KV 16.95 GiB | 16.48 / 10.87 GiB | 16.48 / 10.87 GiB |
 | locked RAM (VmLck) | 64.4 GiB (host pool 59.65 GiB) | 8.5 GiB | 8.5 GiB |
 | disk | 113 GiB (HF cache) | 19 GiB container (+ build inputs, KEEP.md) | 19 GiB container |
-| default effort | xhigh (medium since 2026-11-28, user decision) | xhigh | medium |
+| default effort | medium since 2026-11-28 (was xhigh) | medium since 2026-11-28 (was xhigh) | medium |
 | censorship | uncensored (abliterated) | stock | uncensored |
 
 BetterBench runs: `~/.betterbench/runs/20261128-061328-qwen38fn-radiance-2-3-0-yarn512k`,
@@ -100,6 +100,14 @@ Notes:
 - Smarts: the three are within noise of each other on p1-p8; on the new eight qwen38fn makes no
   mistake, coder390 slips on the KV arithmetic, ultimate-heretic on the Rust `Send` reasoning and
   (again) its duration parser. ultimate-heretic is ~5-7x cheaper per probe at effort medium.
+
+**Defaults since 2026-11-28 (user decision): reasoning effort medium for every model and harness.**
+Server side: `reasoning-effort: medium` in every Radiance config (qwen38fn, coder390, hemmingway-1.5,
+ultimate-heretic), `--default-chat-template-kwargs reasoning_effort=medium` on ultimate-heretic-sly
+(vLLM); cybertiel's template already defaults to medium. Clients: pi `defaultThinkingLevel: medium`
+(`~/.pi/agent/settings.json`), opencode agents `anthropic/claude-opus-5-5#medium`, Claude Code
+`effortLevel: medium`; opencode's llama-swap models send no effort, so the server default applies.
+Rows measured earlier at xhigh keep their numbers.
 
 ## Reading it (2026-11-27)
 

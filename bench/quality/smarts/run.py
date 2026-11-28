@@ -11,6 +11,7 @@ set is stored in OUT under "_meta" and a file of another set is refused, so v1 a
 --effort E adds "reasoning_effort": E to every request (an override of the configured default); it is
 stored in "_meta" too, and a file run at another effort is refused. --thinking-budget N adds
 "thinking_token_budget": N (Radiance closes the reasoning block at N tokens), stored and checked the same way.
+--api-key KEY (or $SMARTS_API_KEY) authenticates against a server that needs a bearer key.
 """
 import argparse, datetime, json, os, sys, time, urllib.request
 
@@ -36,6 +37,8 @@ def main():
     ap.add_argument("--effort", help="send this reasoning_effort (default: none sent, the model's configured default)")
     ap.add_argument("--thinking-budget", type=int,
                     help="send thinking_token_budget N: the engine closes the reasoning block at N tokens")
+    ap.add_argument("--api-key", default=os.environ.get("SMARTS_API_KEY"),
+                    help="sent as Authorization: Bearer KEY (or $SMARTS_API_KEY); never written to OUT")
     ap.add_argument("--only", help="comma-separated prompt ids to run (e.g. one test prompt first)")
     ap.add_argument("--timeout", type=float, default=3600.0,
                     help="per request, seconds (a thinking DeepSeek reply took up to ~5 min)")
@@ -66,7 +69,8 @@ def main():
             body["thinking_token_budget"] = a.thinking_budget
         t0 = time.time()
         req = urllib.request.Request(a.endpoint + "/chat/completions", data=json.dumps(body).encode(),
-                                     headers={"content-type": "application/json"})
+                                     headers={"content-type": "application/json",
+                                              **({"authorization": f"Bearer {a.api_key}"} if a.api_key else {})})
         try:
             d = json.load(urllib.request.urlopen(req, timeout=a.timeout))
             m = d["choices"][0]["message"]
