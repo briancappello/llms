@@ -23,11 +23,19 @@ QUESTION = ("\n\nQUESTION: Somewhere in the text above, an access code for the "
             "nothing else.\n")
 
 
+MODEL = None  # set from --model: vLLM's /tokenize (behind llama-swap) needs it
+
+
 def tokenize(url, text, timeout=300):
-    body = json.dumps({"content": text, "add_special": False}).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    # llama.cpp / Radiance read "content"; vLLM reads "prompt" (+ "model" for llama-swap routing).
+    body = {"content": text, "add_special": False, "prompt": text, "add_special_tokens": False}
+    if MODEL:
+        body["model"] = MODEL
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return len(json.loads(r.read()).get("tokens", []))
+        d = json.loads(r.read())
+        return d["count"] if "count" in d else len(d.get("tokens", []))
 
 
 def trim_to_tokens(tok_url, corpus, target):
@@ -74,6 +82,8 @@ def main():
     # truncation point -- 64 tokens produced a 0/12 false negative.
     ap.add_argument("--max-tokens", type=int, default=768)
     args = ap.parse_args()
+    global MODEL
+    MODEL = args.model
 
     depths = [int(x) for x in args.depths.split(",") if x.strip()]
     positions = [float(x) for x in args.positions.split(",") if x.strip()]
@@ -100,8 +110,9 @@ def main():
                 lat = time.time() - s
                 msg = d["choices"][0]["message"]
                 content = msg.get("content") or ""
-                reasoning = msg.get("reasoning_content") or ""
-                ptok = (d.get("timings") or {}).get("prompt_n")
+                reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""  # vLLM: "reasoning"
+                ptok = ((d.get("timings") or {}).get("prompt_n")
+                        or (d.get("usage") or {}).get("prompt_tokens"))
                 fin = d["choices"][0].get("finish_reason")
                 # Credit a hit in either channel, but record which one so a
                 # model that only "finds" it mid-reasoning is visible.

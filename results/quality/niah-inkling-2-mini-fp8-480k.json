@@ -1,0 +1,158 @@
+{
+  "summary": {
+    "model": "inkling-2-mini",
+    "total": 12,
+    "found": 12,
+    "recall_pct": 100.0,
+    "recall_by_depth": {
+      "32768": "3/3",
+      "131072": "3/3",
+      "262144": "3/3",
+      "480000": "3/3"
+    },
+    "elapsed_s": 1238.8
+  },
+  "results": [
+    {
+      "depth": 32768,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 32842,
+      "answer": "7429-XKQ",
+      "latency_s": 11.3
+    },
+    {
+      "depth": 32768,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 32841,
+      "answer": "7429-XKQ",
+      "latency_s": 2.3
+    },
+    {
+      "depth": 32768,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 32840,
+      "answer": "7429-XKQ",
+      "latency_s": 10.8
+    },
+    {
+      "depth": 131072,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 131143,
+      "answer": "7429-XKQ",
+      "latency_s": 43.5
+    },
+    {
+      "depth": 131072,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 131142,
+      "answer": "7429-XKQ",
+      "latency_s": 40.9
+    },
+    {
+      "depth": 131072,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 131144,
+      "answer": "7429-XKQ",
+      "latency_s": 39.6
+    },
+    {
+      "depth": 262144,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 262214,
+      "answer": "7429-XKQ",
+      "latency_s": 107.5
+    },
+    {
+      "depth": 262144,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 262213,
+      "answer": "7429-XKQ",
+      "latency_s": 95.7
+    },
+    {
+      "depth": 262144,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 262213,
+      "answer": "7429-XKQ",
+      "latency_s": 72.7
+    },
+    {
+      "depth": 480000,
+      "position": 0.1,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 480069,
+      "answer": "7429-XKQ",
+      "latency_s": 270.9
+    },
+    {
+      "depth": 480000,
+      "position": 0.5,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 480072,
+      "answer": "7429-XKQ",
+      "latency_s": 257.1
+    },
+    {
+      "depth": 480000,
+      "position": 0.9,
+      "found": true,
+      "in_content": true,
+      "in_reasoning_only": false,
+      "finish_reason": "stop",
+      "prompt_tokens": 480071,
+      "answer": "7429-XKQ",
+      "latency_s": 271.8
+    }
+  ],
+  "meta": {
+    "date": "2026-11-28",
+    "engine": "Paiton inkling-2-mini-rdna4-v1.2.0 image (vLLM 0.32.1) via llama-swap",
+    "config": "fp8 KV, max-model-len 524288 (KV 532,025 tokens), gpu-memory-utilization 0.90, DFlash2 drafter, effort medium (server default)",
+    "corpus": "first 2.2 MB of the concatenated ~/dev/radiance sources (core arch plugin libr4d libavx libref, *.cpp *.h *.hip, sorted) = 873K Inkling tokens; same recipe as niah-qwen38fn-yarn512k.json",
+    "max_tokens": 8192,
+    "temperature": 0.0,
+    "note": "tokenize via the engine's own port (llama-swap does not route /tokenize); prompt_tokens = usage.prompt_tokens (vLLM, full prompt)"
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "depth": 250000,
+  "position": 0.5,
+  "turn1_wall_s": 211.8,
+  "preemptions": 0.0,
+  "sessions": [
+    {
+      "code": "7429-XKQ",
+      "turn1": {
+        "latency_s": 211.8,
+        "finish": "stop",
+        "usage": {
+          "prompt_tokens": 250070,
+          "total_tokens": 250592,
+          "completion_tokens": 522,
+          "prompt_tokens_details": null,
+          "completion_tokens_details": {
+            "reasoning_tokens": 510
+          }
+        },
+        "content": "7429-XKQ",
+        "found": true
+      },
+      "turn2": {
+        "latency_s": 8.6,
+        "finish": "stop",
+        "usage": {
+          "prompt_tokens": 250103,
+          "total_tokens": 250995,
+          "completion_tokens": 892,
+          "prompt_tokens_details": null,
+          "completion_tokens_details": {
+            "reasoning_tokens": 784
+          }
+        },
+        "content": "It is the start of the static `RadOpSchema s[8]` table in `exl3_abi.h`, which lists the EXL3 routed-expert ops with their parameters, operands and documentation. The first entries define `moe_exl3_gate_up` and `moe_exl3_down`, and the note is inserted in the middle of the third entry\u2019s name, `EXL3_OP_PREP_GU`.",
+        "prefix_cache_hit_tokens": 250016
+      }
+    },
+    {
+      "code": "3816-PLM",
+      "turn1": {
+        "latency_s": 124.1,
+        "finish": "stop",
+        "usage": {
+          "prompt_tokens": 250072,
+          "total_tokens": 250483,
+          "completion_tokens": 411,
+          "prompt_tokens_details": null,
+          "completion_tokens_details": {
+            "reasoning_tokens": 399
+          }
+        },
+        "content": "3816-PLM",
+        "found": true
+      },
+      "turn2": {
+        "latency_s": 7.5,
+        "finish": "stop",
+        "usage": {
+          "prompt_tokens": 250105,
+          "total_tokens": 250791,
+          "completion_tokens": 686,
+          "prompt_tokens_details": null,
+          "completion_tokens_details": {
+            "reasoning_tokens": 595
+          }
+        },
+        "content": "It declares the attention block\u2019s residual-add op: an elementwise add over up to `max_tok` rows and `n_embd` columns, in the model dtype, taking the residual stream and the block output and writing the sum back to the residual stream. This is the final step of `Gemma4Attn::declare`, after the post-norm and before the feed-forward.",
+        "prefix_cache_hit_tokens": 250016
+      }
+    }
+  ],
+  "meta": {
+    "date": "2026-11-28",
+    "engine": "Paiton inkling-2-mini-rdna4-v1.2.0 (vLLM 0.32.1) via llama-swap; fp8 KV, KV pool 532,025 tokens, max-model-len 524288",
+    "corpus": "first 4.4 MB of the concatenated ~/dev/radiance sources, split in two disjoint halves (no shared prefix)",
+    "temperature": 0.0,
+    "max_tokens": 8192,
+    "turn2_check": "code before each needle checked by hand: session 1 (residual-add op) exact; session 0 (EXL3 routed-expert op table) right table, but it is mid-table, not its start"
+  }
+}
