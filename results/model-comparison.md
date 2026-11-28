@@ -109,6 +109,44 @@ ultimate-heretic), `--default-chat-template-kwargs reasoning_effort=medium` on u
 `effortLevel: medium`; opencode's llama-swap models send no effort, so the server default applies.
 Rows measured earlier at xhigh keep their numbers.
 
+## 2026-11-28: inkling-2-mini on Paiton (vLLM plugin, podman image)
+
+`inkling-2-mini`: thinkingmachines/Inkling-2-Mini @7a67ae23 (MoE: 24 layers, 128 experts, hidden
+2304; only 8 full-attention visits, 40 window visits of 1,024 tokens), NVFP4 experts with MXFP8 layers
+20-23, int8 LM head, incoai DFlash2 drafter (probabilistic drafts, 5 checked at one request). Served by
+Eliovp's prebuilt image `ghcr.io/eliovp/paiton-vllm-plugin:inkling-2-mini-rdna4-v1.2.0` (vLLM 0.32.1,
+ROCm 10.2, closed-source Paiton gfx1201 kernels; no bare-metal build of this path exists) under
+rootless podman through `~/.config/llms/paiton/run-inkling`. Context sizing per the user's rule:
+**fp8 KV**, max-model-len 524288, KV 532,025 tokens = **2 x 262K always resident**, advertised ctx
+262144; the kv4 default would give 1,038,016 (~0.005 KL, one 467K-prompt loop in Eliovp's tests).
+The llms companions stop while it runs (the fp8 cache needs the whole card) and restart on exit.
+
+| | `inkling-2-mini` |
+|---|---|
+| smarts v2 /160 (p1-p8 /80), effort medium | **151** (75) |
+| code + number checks (of 79) | **79** |
+| smarts v2 cost | 62.6K tok, 7.6 min |
+| BB --quick weighted decode | **155.2 t/s** (json 201, math 187, file_edit 178, summ 165, code 154, reasoning 133, chat 126, prose 122; 2.7-4.6 tok/update, ~24 ms/update) |
+| TTFT p50 | 113 ms |
+| aggregate t/s at 1 / 2 / 4 / 8 | 145 / 211 / **300** / 306 |
+| prefill (BB 2K-64K) | 3.5K-4.3K t/s (4.28K @16K, 3.95K @64K) |
+| context; KV pool | 262,144 advertised, 524,288 server max; 532K fp8 tokens = 2.03 x 262K (1.01 x 512K) |
+| VRAM | weights + drafter 18.49 GiB / KV 9.30 GiB; util 0.90, 3.3 GiB physically free after warm-up |
+| locked RAM (VmLck) | 0 (embedding table host-resident through HIP) |
+| disk | 20.2 GB weights + 1.0 GB drafter (HF cache) + 43 GB image |
+| default effort | medium (server `--default-chat-template-kwargs`; template default is high) |
+| censorship | stock |
+
+BetterBench run: `~/.betterbench/runs/20261128-114256-inkling-2-mini-paiton-1-2-0-fp8` (fresh engine).
+
+Notes:
+- Fastest model here at short context and the best 4-way aggregate (300 t/s), with the top medium
+  smarts score (tied with coder390-medium) and no failed check. Loads in ~30 s.
+- Memory headroom is the gotcha: transient allocations of ~350-400 MiB during prefill OOM-killed the
+  engine at gpu-memory-utilization 0.88-0.92 with the companions on the card (needs ~2.7 GiB
+  physically free after warm-up). 0.90 without the companions leaves 3.3 GiB and ran BB + smarts clean.
+- Not yet measured: needle tests at 128K / 256K / 480K on the fp8 cache, and 2 live deep sessions.
+
 ## Reading it (2026-11-27)
 
 - Smarts are close (70-74/80; differences under ~5 are noise on 8 prompts). All four solve the two

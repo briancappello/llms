@@ -38,3 +38,11 @@ coder390-medium      p11-ts-pool      13/13
 coder390-medium      p13-stream-spec  12/12  
 coder390-medium      p14-perf         2/2  
 coder390-medium      p15-kv-math      5/5  
+inkling-2-mini       p1-duration      20/20  
+inkling-2-mini       p3-lru           9/9  
+inkling-2-mini       p9-diffedit      16/16  [applied by only git apply --recount (bad hunk counts)] 
+inkling-2-mini       p10-sql          2/2  
+inkling-2-mini       p11-ts-pool      13/13  
+inkling-2-mini       p13-stream-spec  12/12  
+inkling-2-mini       p14-perf         2/2  
+inkling-2-mini       p15-kv-math      5/5  

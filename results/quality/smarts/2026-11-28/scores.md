@@ -159,3 +159,63 @@ Qwen's graceful budget (append "Considering the limited time, I have to give the
 the thinking directly now." before `</think>`) and an untrained custom "high" sentence.
 Decision (user): qwen38fn's default effort is now **medium** (`reasoning-effort: medium` in
 `~/.config/llms/radiance/qwen38fn.yaml`).
+
+## Addendum (same day): inkling-2-mini (Paiton, vLLM) at its default effort **medium**
+
+Served as configured in llama-swap: thinkingmachines/Inkling-2-Mini @7a67ae23 (NVFP4/MXFP8 MoE) +
+incoai DFlash2 drafter on Paiton's image `inkling-2-mini-rdna4-v1.2.0` (podman), **fp8 KV**,
+max-model-len 524288 (KV 532,025 tokens = 2 x 262K), advertised ctx 262144, server default
+`reasoning_effort: medium` (the template's own default is high), sampler = model default (temp 1.0).
+One run per prompt, no retries, p9 first as the test prompt. File `inkling-2-mini.json` (`_meta.effort`
+= null: no override sent, the server default applied). grade.txt regenerated with all six files; the
+five earlier models' lines are unchanged.
+
+| prompt | inkling-2-mini |
+|---|---:|
+| p1-duration (tests 20) | 10 (20/20) |
+| p2-bugfix | 10 |
+| p3-lru (tests 9) | 10 (9/9) |
+| p4-shell | 9 |
+| p5-logic | 10 |
+| p6-race | 10 |
+| p7-math | 10 |
+| p8-design | 6 |
+| p9-diffedit (tests 16) | 8 (16/16, applies only with `--recount`) |
+| p10-sql (tests 2) | 10 (2/2) |
+| p11-ts-pool (tests 13) | 10 (13/13) |
+| p12-trace | 9 |
+| p13-stream-spec (tests 12) | 10 (12/12) |
+| p14-perf (numbers 2) | 10 (2/2) |
+| p15-kv-math (numbers 5) | 10 (5/5) |
+| p16-rust-review | 9 |
+| **p1-p8 subtotal /80** | **75** |
+| **total /160** | **151** |
+| code + number checks passed (of 79) | 79 |
+| completion tokens (16 prompts) | 62,570 (p1-p8: 14,188) |
+| wall time (16 prompts) | 7.6 min (p1-p8: 1.6) |
+
+Reasons:
+- **p1, p3, p10, p11, p13**: every check passes, each reply only the requested code block. Unlike the
+  Qwen models at medium, p1 accepts the compact forms "1h30m", "2d4h", "10h5s".
+- **p2**: all four core bugs plus `stop.add("")` mutating the caller's set; lower-cases; `(-count, word)` -> 10.
+- **p4**: over-broad `pkill -f`, unconditional "started", kill/restart port race, /tmp paths, unquoted
+  vars and unchecked `$1`, weak `grep ok`, PID bookkeeping; PID-file fix that waits for exit -> 9
+  (does not name the self-match of `pkill -f`).
+- **p5, p7**: correct (puzzle unique; 609,222,656 B = 581 MiB); p5's justification is terse but sound.
+- **p6**: `Add` inside the goroutine, map race with the runtime "concurrent map writes", mutex fix and
+  an atomic alternative -> 10.
+- **p8**: concise and measure-first with PCIe numbers, but no VRAM/KV arithmetic, and it advises capping
+  context / sliding windows for the 512K users (the same drift as the Qwen models at medium) -> 6.
+- **p9**: right logic (log-space cap check, no sleep after the last attempt, `on_retry` with the slept
+  delay), all 16 checks, but hunk counts are off so strict `git apply` rejects it -> 10 - 2 = 8.
+- **p12**: exact (cached coroutine, first-request success, the concurrent case, the three noise lines),
+  single-flight task with failures not cached; drops the 256-entry bound -> 9.
+- **p14, p15**: every number with the working (124,750 + 19 x 125,250; 33,024 B, 314,576 tokens,
+  0.60, 65.625 GiB).
+- **p16**: all defects (never-dropped `tx` hang, `!Send` guard across `.await`, lock serialisation,
+  `thread::sleep`, duplicates, no cap, unwraps/timeouts) and a correct OnceCell + Semaphore(16) +
+  JoinSet program, but it ranks the hang above the compile error (the program cannot build) -> 9.
+
+Notes: no reply looped; the longest was p16 (22.4K tokens, 188 s). At 62.6K tokens and 7.6 min it costs
+about the same as ultimate-heretic and coder390 at medium, with the best score at medium so far
+(151, tied with coder390-medium) and all 79 checks.
