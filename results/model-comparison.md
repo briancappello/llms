@@ -70,7 +70,7 @@ streaming-protocol spec, complexity count, KV arithmetic, async Rust review), 6 
 | VRAM | weights 5.46 GiB (experts 0.82) / KV 16.95 GiB | 16.48 / 10.87 GiB | 16.48 / 10.87 GiB |
 | locked RAM (VmLck) | 64.4 GiB (host pool 59.65 GiB) | 8.5 GiB | 8.5 GiB |
 | disk | 113 GiB (HF cache) | 19 GiB container (+ build inputs, KEEP.md) | 19 GiB container |
-| default effort | xhigh | xhigh | medium |
+| default effort | xhigh (medium since 2026-11-28, user decision) | xhigh | medium |
 | censorship | uncensored (abliterated) | stock | uncensored |
 
 BetterBench runs: `~/.betterbench/runs/20261128-061328-qwen38fn-radiance-2-3-0-yarn512k`,

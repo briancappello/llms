@@ -145,3 +145,17 @@ Read: at medium both models spend ~4-7x fewer tokens and finish in 6-7 minutes i
 coder390 loses nothing measurable (151 vs 149, noise); qwen38fn loses ~11 points (143.5 vs 155),
 mostly from one broken diff (p9) plus p1 and p8. The p1 and p8 drops are shared by both models at
 medium, and they match ultimate-heretic's behaviour at its default medium.
+
+## Addendum: is there a level between medium and xhigh? (qwen38fn, same day)
+
+No trained one. The chat template takes only xhigh (default), medium and low: xhigh and low each add
+one system sentence, medium adds nothing, and any other word raises (the model card lists the same
+three). Radiance's per-request `thinking_token_budget` was tried as the middle: xhigh + 16384 on
+p16 only (test prompt, `qwen38fn-xhigh-tb16k.json`). The engine closed the reasoning at 16,385
+tokens, but the model went on thinking inside its answer for ~34K more tokens, wrote its own
+`</think>`, then answered: 50.5K tokens against 63K uncapped, with the visible reply mostly
+reasoning. A bare cap is not a usable middle level on this model; the batch was not run. Not tried:
+Qwen's graceful budget (append "Considering the limited time, I have to give the solution based on
+the thinking directly now." before `</think>`) and an untrained custom "high" sentence.
+Decision (user): qwen38fn's default effort is now **medium** (`reasoning-effort: medium` in
+`~/.config/llms/radiance/qwen38fn.yaml`).
