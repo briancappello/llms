@@ -1,0 +1,15 @@
+{
+  "name": "pi-extension-llms",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "pi providers discovered from llama-swap listings rendered by llms",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "bun test"
+  }
+}

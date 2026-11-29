@@ -285,9 +285,20 @@ def _variant_id(value, what, name):
     return value
 
 
-def _client_block(entry):
-    client = entry.get("client")
-    return client if isinstance(client, dict) else {}
+# pi fields an entry written for the old models.json may carry under
+# "client". Rendering still reads thinkingLevelMap, input and maxTokens from it.
+CLIENT_KEYS = ("compat", "thinkingLevelMap", "samplingParams", "maxTokens", "input")
+PI_EXTENSION = Path(__file__).resolve().parents[2] / "extensions" / "pi"
+
+
+def _client_block(entry, name):
+    client = entry.get("client", {})
+    if not isinstance(client, dict):
+        raise ManagerError(f"client must be an object for {name}")
+    unknown = sorted(set(client) - set(CLIENT_KEYS))
+    if unknown:
+        raise ManagerError(f"unknown client keys for {name}: {', '.join(unknown)}")
+    return client
 
 
 def _reasoning(entry, name):
@@ -296,7 +307,7 @@ def _reasoning(entry, name):
     if reasoning is None:
         # Fallback for entries written for pi: only an effort-word map is
         # unambiguous, so a chat-template thinkingLevelMap is not translated.
-        client = _client_block(entry)
+        client = _client_block(entry, name)
         level_map = client.get("thinkingLevelMap")
         compat = client.get("compat") if isinstance(client.get("compat"), dict) else {}
         if not isinstance(level_map, dict) or compat.get("supportsReasoningEffort") is not True:
@@ -360,7 +371,7 @@ def advertise(entry, name, settings):
     context), and the registry already knows. Needs llama-swap v272 or newer.
     """
     chat = entry.get("capability") == "chat"
-    client = _client_block(entry)
+    client = _client_block(entry, name)
     context = client_context(entry, name, settings)
     if "input" in entry:
         inputs = _string_list(entry["input"], "input", name)
@@ -881,51 +892,32 @@ class ModelManager:
             self.ensure_clients()
 
     def ensure_clients(self):
-        """Explicit pi provider update; preserve other providers and credentials."""
+        """Wire pi to the llms extension; preserve other providers and credentials.
+
+        pi discovers models, thinking levels and limits from llama-swap's
+        listing through extensions/pi, so no model is written here. The static
+        llama-swap provider this used to write would override that discovery,
+        so it is removed from models.json.
+        """
+        extension = PI_EXTENSION
+        if not (extension / "index.ts").is_file():
+            raise ManagerError(f"pi extension not found at {extension}; run llms from its checkout")
         path = self.settings.client_path
-        data = json.loads(path.read_text()) if path.exists() else {}
-        if not isinstance(data, dict) or not isinstance(data.get("providers", {}), dict):
-            raise ManagerError("client config must contain an object of providers")
-        providers = data.setdefault("providers", {})
-        block = providers.setdefault("llama-swap", {})
-        if not isinstance(block, dict):
-            raise ManagerError("client llama-swap provider must be an object")
-        block.setdefault("baseUrl", self.settings.client_url)
-        block.setdefault("api", "openai-completions")
-        block.setdefault("apiKey", "none")
-        block["compat"] = {"supportsStore": False, "supportsDeveloperRole": False,
-                           "supportsReasoningEffort": False, "supportsStrictMode": False,
-                           "maxTokensField": "max_tokens", "thinkingFormat": "deepseek",
-                           "requiresReasoningContentOnAssistantMessages": True}
-        block["models"] = []
-        for name, entry in sorted(self.load_registry().items()):
-            if entry.get("capability") != "chat":
-                continue
-            context = client_context(entry, name, self.settings)
-            model = {"id": name, "name": entry.get("display", name), "reasoning": True,
-                     "input": ["text", "image"] if entry.get("mmproj") else ["text"],
-                     "contextWindow": context, "maxTokens": min(context, 65536),
-                     "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
-            model.update(self._client_overrides(entry, name))
-            block["models"].append(model)
-        atomic_write(path, json.dumps(data, indent=2) + "\n")
-        return path
-
-    # Per-model pi fields a registry entry may set under "client". A custom
-    # engine can speak a different thinking dialect than llama.cpp (e.g. it
-    # reads reasoning_effort but ignores deepseek's thinking:{type}), so the
-    # provider-wide compat block is not always right for every model.
-    CLIENT_KEYS = ("compat", "thinkingLevelMap", "samplingParams", "maxTokens", "input")
-
-    @classmethod
-    def _client_overrides(cls, entry, name):
-        client = entry.get("client", {})
-        if not isinstance(client, dict):
-            raise ManagerError(f"client must be an object for {name}")
-        unknown = sorted(set(client) - set(cls.CLIENT_KEYS))
-        if unknown:
-            raise ManagerError(f"unknown client keys for {name}: {', '.join(unknown)}")
-        return copy.deepcopy(client)
+        if path.exists():
+            data = json.loads(path.read_text())
+            if not isinstance(data, dict) or not isinstance(data.get("providers", {}), dict):
+                raise ManagerError("client config must contain an object of providers")
+            if data.get("providers", {}).pop("llama-swap", None) is not None:
+                atomic_write(path, json.dumps(data, indent=2) + "\n")
+        settings_path = self.pi_settings_path
+        settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+        if not isinstance(settings, dict) or not isinstance(settings.get("extensions", []), list):
+            raise ManagerError(f"{settings_path} must be an object with an extensions list")
+        extensions = settings.setdefault("extensions", [])
+        if str(extension) not in extensions:
+            extensions.append(str(extension))
+            atomic_write(settings_path, json.dumps(settings, indent=2) + "\n")
+        return settings_path
 
     @property
     def backend(self):

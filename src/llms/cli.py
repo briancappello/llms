@@ -29,7 +29,7 @@ def parser():
     add.add_argument("--no-mmproj", action="store_true")
     add.add_argument("--no-restart", action="store_true", help="offline register/render only; also disables pre-warm")
     add.add_argument("--no-load", action="store_true", help="skip the explicit warm-up request; configured startup preload hooks still apply")
-    add.add_argument("--sync-clients", action="store_true", help="explicitly update configured pi models file")
+    add.add_argument("--sync-clients", action="store_true", help="also wire pi to the llms extension (models are discovered from llama-swap)")
     add.add_argument("--dry-run", action="store_true", help="resolve plan only; may query HF but never downloads/writes")
     add.add_argument("-y", "--yes", action="store_true", help="accepted for scripts; selection is always deterministic")
     inventory = sub.add_parser("ls", help="list registered models and running state")
@@ -55,7 +55,7 @@ def parser():
     for name, help_text in {
         "render": "regenerate llama-swap YAML without restarting",
         "status": "check loaded and advertised models",
-        "ensure-clients": "explicitly update pi provider; does not install opencode plugins",
+        "ensure-clients": "wire pi to the llms extension; models are discovered from llama-swap",
         "install-service": "write a non-overwriting service definition; never load, enable, or start it",
         "install-companions": "write non-overwriting companion service definitions",
         "companions-status": "check companion units and health endpoints",

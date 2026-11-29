@@ -268,16 +268,8 @@ class PureTests(IsolatedTest):
                 render_config({"mlx-model": bad}, "{}", settings)
         good = {"mlx-model": {"capability": "chat", "engine": "mlx", "ctx": 65536, "trained_ctx": 262144,
                               "extra_args": ["--model org/m"]}}
-        render_config(good, "{}", settings)
-        manager = ModelManager(settings, probe=self.probe, opener=self.opener, runner=self.runner)
-        manager.init()
-        atomic_write(settings.registry, json.dumps(good))
-        manager.ensure_clients()
-        [model] = json.loads(settings.client_path.read_text())["providers"]["llama-swap"]["models"]
-        self.assertEqual(model["contextWindow"], 65536)
-        atomic_write(settings.registry, json.dumps({"mlx-model": {"capability": "chat", "engine": "mlx"}}))
-        with self.assertRaisesRegex(ManagerError, "measured"):
-            manager.ensure_clients()
+        model = yaml.safe_load(render_config(good, "{}", settings))["models"]["mlx-model"]
+        self.assertEqual(model["capabilities"]["context"], 65536)
 
     def test_registry_overrides_engine_defaults(self):
         settings = self.engine_settings(e={"server": "/bin/srv", "env": {"A": "1"},
@@ -601,33 +593,27 @@ class MutationTests(IsolatedTest):
         self.opener.assert_not_called()
         self.assertFalse(self.settings.client_path.exists())
 
-    def test_clients_explicit_preserve_credentials_other_providers(self):
-        self.registry({"a": entry(ctx=4096, trained_ctx=2048, parallel=2, kv_unified=False), "b": entry(mmproj="vision.gguf")})
-        atomic_write(self.settings.client_path, json.dumps({"providers": {"other": {"keep": True}, "llama-swap": {"baseUrl": "https://custom/v1", "apiKey": "secret"}}}))
+    def test_clients_wire_pi_extension_and_drop_static_models(self):
+        from llms.manager import PI_EXTENSION
+        atomic_write(self.settings.client_path, json.dumps({"providers": {
+            "other": {"keep": True}, "llama-swap": {"baseUrl": "http://old/v1", "models": [{"id": "stale"}]}}}))
+        pi_settings = self.settings.client_path.parent / "settings.json"
+        atomic_write(pi_settings, json.dumps({"theme": "dark", "extensions": ["/elsewhere/ext.ts"]}))
+        self.assertEqual(self.manager.ensure_clients(), pi_settings)
+        self.assertEqual(json.loads(self.settings.client_path.read_text()), {"providers": {"other": {"keep": True}}})
+        expected = {"theme": "dark", "extensions": ["/elsewhere/ext.ts", str(PI_EXTENSION)]}
+        self.assertEqual(json.loads(pi_settings.read_text()), expected)
         self.manager.ensure_clients()
-        data = json.loads(self.settings.client_path.read_text())
-        self.assertEqual(data["providers"]["other"], {"keep": True})
-        block = data["providers"]["llama-swap"]
-        self.assertEqual(block["apiKey"], "secret")
-        self.assertEqual(block["baseUrl"], "https://custom/v1")
-        self.assertEqual(block["models"][0]["contextWindow"], 2048)
-        self.assertEqual(block["models"][1]["input"], ["text", "image"])
+        self.assertEqual(json.loads(pi_settings.read_text()), expected)
+        self.assertTrue((PI_EXTENSION / "index.ts").is_file())
 
-    def test_clients_per_model_overrides(self):
-        client = {"compat": {"thinkingFormat": "openai", "supportsReasoningEffort": True},
-                  "thinkingLevelMap": {"off": "none", "minimal": None}}
-        self.registry({"a": entry(), "b": entry(client=client)})
+    def test_clients_never_create_models_file(self):
         self.manager.ensure_clients()
-        models = json.loads(self.settings.client_path.read_text())["providers"]["llama-swap"]["models"]
-        self.assertNotIn("compat", models[0])
-        self.assertEqual(models[1]["compat"], client["compat"])
-        self.assertEqual(models[1]["thinkingLevelMap"], {"off": "none", "minimal": None})
-
-    def test_clients_rejects_unknown_override_unchanged(self):
-        self.registry({"a": entry(client={"contextWindow": 1})})
-        with self.assertRaisesRegex(ManagerError, "unknown client keys for a: contextWindow"):
-            self.manager.ensure_clients()
         self.assertFalse(self.settings.client_path.exists())
+
+    def test_render_rejects_unknown_client_keys(self):
+        with self.assertRaisesRegex(ManagerError, "unknown client keys for a: contextWindow"):
+            render_config({"a": entry(client={"contextWindow": 1})}, "{}", self.settings)
 
     def test_malformed_client_file_unchanged(self):
         atomic_write(self.settings.client_path, "not json")
@@ -741,10 +727,11 @@ class APITests(IsolatedTest):
         self.assertFalse(self.settings.client_path.exists())
         self.response({"choices": [{"message": {"role": "assistant", "content": "ok"}}]})
         self.manager.use_and_sync("kat-apex")
-        self.assertEqual(json.loads(pi_settings.read_text()),
+        data = json.loads(pi_settings.read_text())
+        self.assertEqual({k: data[k] for k in ("theme", "defaultProvider", "defaultModel")},
                          {"theme": "dark", "defaultProvider": "llama-swap", "defaultModel": "kat-apex"})
-        models = json.loads(self.settings.client_path.read_text())["providers"]["llama-swap"]["models"]
-        self.assertEqual([m["id"] for m in models], ["kat-apex"])
+        self.assertEqual(len(data["extensions"]), 1)
+        self.assertFalse(self.settings.client_path.exists())
 
     def test_doctor_offline_no_network(self):
         self.manager.init()

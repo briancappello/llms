@@ -1,0 +1,522 @@
+{
+  "data": [
+    {
+      "id": "coder390",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Qwen3.8-27B Coder390 EfficientThink W4A16 + own DFlash2 (Radiance native, one card)",
+      "description": "nerkyor Qwen3.8-27B Coder390-EfficientThink (dense coding fine-tune, SFT+RLOO) @7eced94, GPTQ int4 W4A16 g128 made locally from its BF16 release (dflash/quantize_gptq.py --scheme W4A16, delta-net a/b bf16), nerkyor's own DFlash2 drafter (FP8 release expanded to bf16 by dflash/dequant_fp8_drafter.py, rotated int8) merged by rad-convert + dflash/recipes/q38-27b-w4a16-df2.recipe; /mnt/nvme/models/nerkyor-coder390/coder390.rad (KEEP.md). Native Radiance 2.3.0 via run-radiance + coder390.yaml: 262144 ctx, i8 KV, DFlash2 7 draft tokens, max-num-seqs 4, generation_config sampler (temp 1.0 / top-p 0.95 / top-k 20), reasoning_effort default medium since 2026-11-28 (reasoning-effort in coder390.yaml; template default xhigh; takes low/medium/xhigh; smarts v2 medium 151 vs xhigh 149). Replaces the llama.cpp coder-dense (Q6_K). MEASURED 2026-11-27 (BetterBench 0.6.1 --quick via llama-swap, 300 W, companions loaded): weighted decode 129.1 t/s (math 166, json 161, file_edit 153, summ 149, code 138, reasoning 101, prose 88, chat 75), tok/update 2.5-5.3, step ~33 ms, TTFT p50 88 ms; concurrency 1/2/4/8 110/194/195/199 t/s aggregate; prefill 2K/8K/16K/32K/64K 2.66K/2.82K/2.72K/2.57K/2.32K t/s; KV 312,288 tokens (1.2 full 262K sessions); VRAM weights 16.48 GiB + KV 10.87 GiB, locked RAM 8.5 GiB; GSM8K 200 (gsm8k.sh, greedy, 4096 cap) 0.895 flexible (ultimate-heretic 0.845). Run: ~/.betterbench/runs/20261127-134615-coder390-w4a16-df2-radiance-2-3-0.",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "modality": "text->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 262144,
+      "context_window": 262144,
+      "meta": {
+        "llamaswap": {
+          "arch": "qwen35",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "none"
+                  },
+                  "id": "none"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "xhigh"
+                  },
+                  "id": "xhigh"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "params": "Qwen3.8-27B dense (coding fine-tune) + DFlash2 drafter",
+          "quant": "int4 W4A16 g128 GPTQ trunk, int8 head, rotated-int8 DFlash2",
+          "trained_ctx": 262144,
+          "type": "model"
+        },
+        "n_ctx": 262144
+      }
+    },
+    {
+      "id": "cybertiel",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "CyberTiel Coder 35B-A3B (MTP, UD-Q4_K_XL)",
+      "description": "CyberTiel Coder 35B-A3B: abliterated Ornith-1.5, cyber-weighted imatrix, Sharp chat template, grafted Ornith MTP head. TUNED FOR LONG-CONTEXT AGENTIC CODING. SAMPLING = the card's agentic-coding preset: temp 0.6 / top_p 0.95 / top_k 20 / min_p 0. For CTF/cyber work the card instead wants --top-k 40 --min-p 0.05 (looser, more exploratory; may not converge on lower quants). BUDGET: deliberately NO --predict / --reasoning-budget cap. The card is explicit that a low cap degrades results without converging any faster, and this build already spends fewer tokens than its peers. MTP SWEPT ON THIS BOX. Per-request speculative.* params are IGNORED by this build, so an in-process sweep measures nothing -- every config needs its own llama-server. At -c 65536 on a 6.9k-token agentic prompt, median of 3: spec-off 110.2 tok/s; n1/p0.0 133.4; n3/p0.0 134.1 (llama.cpp default); n1/p0.5 133.5; n4/p0.5 142.0; n8/p0.5 122.6; n2/p0.5 148.5 <-- CHOSEN, 1.35x over spec-off. This DISAGREES with the model card, which found n1/p0.0 best on their hardware; the card says to sweep, and it was right. Draft acceptance 0.866, mean draft len 2.89. PREFILL COST: PP falls 103 -> 90 tok/s (0.88x) with MTP on. Decode +35% wins easily for agentic work, where the prompt cache absorbs most prefill. NEVER pass --n-cpu-moe 41: the MTP head is block 40, so 41 pushes the draft head to CPU and it runs on every decode step. 40 is the max useful value. Not needed here -- the whole model fits VRAM (23.2 GiB at 64k). Vision: Ornith mmproj wired. Display name corrected; the GGUF general.name still reads 'Huihui Ornith 1.5 35B A3B Abliterated'.",
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "modality": "text+image->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true,
+        "vision": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 262144,
+      "context_window": 262144,
+      "meta": {
+        "llamaswap": {
+          "arch": "qwen35moe",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "none"
+                  },
+                  "id": "none"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "xhigh"
+                  },
+                  "id": "xhigh"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "quant": "UD-Q4_K_XL",
+          "trained_ctx": 262144,
+          "type": "model"
+        },
+        "n_ctx": 262144
+      }
+    },
+    {
+      "id": "hemmingway-1.5",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Hemmingway-1.5 IQ4R-S-V4 + MTP (prose; Radiance native, one card)",
+      "description": "PROSE model, not for coding. gostar77/hemmingway-1.5-iq4r-s-tool-tail-mtp-gptq @625a593 (13.75 GiB .rad, sha256 verified; CC-BY-NC-4.0) on the native Radiance build ~/opt/radiance (v2.2.0-114 from ~/dev/radiance, no container) via ~/.config/llms/radiance/run-radiance + hemmingway-1.5.yaml: the card's Serving block (kernels libr4d,spechub; all_vram; i8 KV; MTP num-speculative-tokens auto = 3, draft-window adaptive, draft-coupling on), 262144 ctx, max-num-seqs 4 (the default 256 needs 73 GiB of linear state and fails startup), gpu-headroom-mib 512. KV holds 1.5 full 262K sessions. Sampler temp 1.0 / top-k 20 / top-p 0.95 (Hemmingway: lower temperatures make its writing easier to detect). reasoning_effort default medium since 2026-11-28 (reasoning-effort in hemmingway-1.5.yaml; template default xhigh); low/medium/xhigh/none all supported. Loads in ~25 s. MEASURED 2026-11-24 (BetterBench 0.6.1 --quick, 300 W, companions loaded): weighted decode 93.0 t/s (file_edit 113, summ 106, math 106, json 104, code 95, chat 85, reasoning 80, prose 73; 2.4-3.4 tokens/update), TTFT p50 123 ms; prefill 1.6k/12k/47k/94k/184k = 2978/2993/2517/2063/1550 t/s (184K cold prefill ~2 min). Runs: ~/.betterbench/runs/*hemmingway-1.5-radiance-2-2-0 and *hemmingway-1.5-prefill-radiance-2-2-0. NATIVE 2026-11-24: moved from the 2.2.0 image; BetterBench --quick --decode 94.7 t/s weighted, TTFT 124 ms (image: 93.0). Prefill numbers above are from the image. DRAFTER A/B 2026-11-25 (~/dev/llms/dflash results/ab-prose, 60 held-out prose prompts at mixed thinking levels, temp 1.0, single stream): own MTP head 76.3 t/s (fiction 72.7, non-fiction 78.7, rewrite 95.2) beats DFlash2 merged into the same IQR trunk: stock incoai drafter 62.7, self-distilled on 1,100 Hemmingway prose answers 58.8. Keep MTP; BetterBench's mixed set favours DFlash2 (113 vs 92) but its prose rows measure only thinking.",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "modality": "text->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 262144,
+      "context_window": 262144,
+      "meta": {
+        "llamaswap": {
+          "arch": "qwen35",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "none"
+                  },
+                  "id": "none"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "xhigh"
+                  },
+                  "id": "xhigh"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "params": "Qwen3.8-27B dense fine-tune (HemmingwayAI/Hemmingway-1.5, prose/humanizer) + native MTP head",
+          "quant": "IQ4R-S-V4 tool-tail GPTQ, U2 GPTQ MTP draft head",
+          "type": "model"
+        },
+        "n_ctx": 262144
+      }
+    },
+    {
+      "id": "inkling-2-mini",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Inkling 2 Mini NVFP4 + DFlash2 (Paiton vLLM, podman, one card)",
+      "description": "thinkingmachines/Inkling-2-Mini @7a67ae23 (20.2 GB, sha256 verified) + incoai/Inkling-2-Mini-DFlash2 @4f9088ea, served by Paiton's image ghcr.io/eliovp/paiton-vllm-plugin:inkling-2-mini-rdna4-v1.2.0@sha256:bc6b7b6d (vLLM 0.32.1, ROCm 10.2, prebuilt closed Paiton gfx1201 kernels) under rootless podman via ~/.config/llms/paiton/run-inkling (docker->podman shim, ~/dev/paiton-vllm-plugin/models/Inkling-2-Mini/serve-docker.sh --offline, HF cache read-only; stops the llms companions while it runs). fp8 KV, max-model-len 524288, KV 532,025 tokens = 2 x 262K always resident (user rule: parallel 256K sessions at 8-bit KV); advertised ctx 262144. gpu-memory-utilization 0.90 (0.88-0.92 with the companions on the card OOM-killed the engine on ~350 MiB prefill spikes). max-num-seqs 4, DFlash2 probabilistic drafts, inkling2 tool/reasoning parsers, image input. reasoning_effort default medium (template default high=0.9; takes none/minimal/low/medium/high/xhigh/max or 0.0-0.99). Loads in ~30 s. MEASURED 2026-11-28 (BetterBench 0.6.1 --quick, fresh engine): weighted decode 155.2 t/s (json 201, math 187, file_edit 178, summ 165, code 154, reasoning 133, chat 126, prose 122), TTFT p50 113 ms; concurrency 1/2/4/8 145/211/300/306 t/s; prefill 2K-64K 3.5K-4.3K t/s. Smarts v2 151/160 at medium, 79/79 checks, 62.6K tok, 7.6 min (results/quality/smarts/2026-11-28/scores.md). Run: ~/.betterbench/runs/20261128-114256-inkling-2-mini-paiton-1-2-0-fp8.",
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "modality": "text+image->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true,
+        "vision": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 262144,
+      "context_window": 262144,
+      "meta": {
+        "llamaswap": {
+          "arch": "inkling2",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "none"
+                  },
+                  "id": "none"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "minimal"
+                  },
+                  "id": "minimal"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "high"
+                  },
+                  "id": "high"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "params": "Inkling 2 Mini MoE (24 layers, 128 experts, hidden 2304; 8 full-attention visits) + DFlash2 drafter",
+          "quant": "NVFP4 experts (MXFP8 layers 20-23), int8 LM head, fp8 KV for the 8 full-attention visits",
+          "trained_ctx": 1048576,
+          "type": "model"
+        },
+        "n_ctx": 262144
+      }
+    },
+    {
+      "id": "ltx-2.5",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "LTX-2.5 distilled IQ8R: text/image to video with stereo sound (Radiance native, one card)",
+      "description": "VIDEO model (OpenAI video API, not chat). StillDeadcode/radiance-ltx-2.5-distilled-iq8r @846ac91 (36.86 GiB .rad; LTX-2.x Community License, gated, accepted on HF) on the native Radiance build via ~/.config/llms/radiance/run-radiance + ltx-2.5.yaml: tp 1, vision-tower-placement ram (the 14 GiB Gemma 4 text encoder + 1.9 GiB embedding pinned in host RAM), gpu-headroom-mib 96. Its on-card weights are 21.1 GiB plus a fixed 9.9 GiB activation arena, so it only fits with the llms vLLM companions off the card: the engine sets RADIANCE_STOP_COMPANIONS=1 and run-radiance stops llms-reranker/llms-embeddings while it runs and restarts them on exit. ctx 1024 = the prompt token limit. Usage: POST /v1/videos {model, prompt, size (960x544 default), seconds, seed, input_reference}; status and download carry no model name, so use http://127.0.0.1:18080/upstream/ltx-2.5/v1/videos/{id} and .../{id}/content. MEASURED 2026-11-24: 5 s (121 frames) 960x544 with sound in 25 s from request to finished MP4 (H.264 + 48 kHz stereo AAC).",
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "modality": "text+image->video",
+        "output_modalities": [
+          "video"
+        ]
+      },
+      "capabilities": {
+        "vision": true
+      },
+      "context_length": 1024,
+      "context_window": 1024,
+      "meta": {
+        "llamaswap": {
+          "arch": "ltx2",
+          "capability": "video",
+          "llms": {
+            "schema": 1
+          },
+          "params": "LTX-2.5 distilled DiT + Gemma 4 text encoder, VAEs, latent upsampler, diffusion decoder",
+          "quant": "IQ8R (W8A8 rotated int8)",
+          "type": "model"
+        },
+        "n_ctx": 1024
+      }
+    },
+    {
+      "id": "qwen38fn",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Qwen3.8-Flash-Next Uncensored IQR-V4 RTN (qwen38fn; davetha; Radiance native, one card)",
+      "description": "Renamed from fn-uncensored-rtn on 2026-11-27; taichi's default model 2026-11-27 to 2026-11-28 (replaced by inkling-2-mini; chosen then over DeepSeek-V4.1-Flash and the ISTA Flash-Next Coder, see ~/dev/llms/results/model-comparison.md). davetha/qwen3.8-flash-next-uncensored-iqr-v4 @1f50ed5 (112.85 GiB .rad; abliterated orcarouter/Qwen3.8-Flash-Next-Uncensored, StillDeadcode's IQR-V4 recipe but round-to-nearest experts and trunk GPTQ on its own Hessians) on the native Radiance build ~/opt/radiance (2.3.0 from ~/dev/radiance since 2026-11-27, no container) via ~/.config/llms/radiance/run-radiance + qwen38fn.yaml. One-card config: expert_tiered, i8 KV, MTP 3, chunk 4096 + checkpoint-interval 4096, max-num-seqs 4. 512K SINCE 2026-11-28: rope-scaling yarn:2 (static YaRN, factor 2 over the trained 262144) + max-model-len 524288; NIAH finds the needle at 32K-500K (results/quality/niah-qwen38fn-yarn512k.json). host-pool-mib 59904 (nearly all experts in pinned host RAM) gives the VRAM to one shared KV pool of 1,212,248 tokens (2.3 full 512K sessions across the 4 sequences; KV streaming rejected: ~95 t/s short-context decode); VmLck 64.4 GiB. Short-context decode unchanged (~145 t/s, first ~2 replies after a load ~100 t/s), prefill at 500K 4.16K t/s, decode at 500K ~55 t/s. Before 2026-11-28: 262144 ctx, host-pool-mib 44288, pool 323K tokens. Sampler pinned to Qwen's thinking/agentic settings (temp 1.0, top-p 0.95, top-k 20, min-p 0, presence 0); reasoning_effort default medium since 2026-11-28 (reasoning-effort in qwen38fn.yaml; was the template's xhigh; template takes low/medium/xhigh/none; smarts v2 medium 143.5/160 at 46K tokens vs xhigh 155 at 312K). Vision works. MEASURED 2026-11-23 (BetterBench 0.6.1 --quick default config, 300 W, companions loaded): load ~30 s; weighted decode 107.6 t/s (math 126, summ 125, code 114, json 108, prose 106, chat 102, reasoning 98, file_edit 94), TTFT p50 298 ms; prefill 1.6k/6k/12k/24k/47k 3.0k/3.7k/3.7k/3.4k/3.4k t/s, 94k 2.9k, 184k 3.2k t/s; concurrency 1/2/4/8 83/101/105/106 t/s aggregate. KV pool 1.3 full 262K sessions. toolcall.py 22/22; niah.py on a code corpus 9/9 at 32K/131K/250K (positions 0.1/0.5/0.9), decode ~66-78 t/s at 250K depth. Runs: ~/.betterbench/runs/20261123-224553-fn-uncensored-rtn-radiance-2-2-0 and 20261123-230929-fn-uncensored-rtn-deep-prefill-radiance-2-2-0. NATIVE 2026-11-24: moved from the 2.2.0 image; BetterBench --quick --decode 115.1 t/s weighted, TTFT 288 ms (image: 107.6); KV now 1.0 full 262K session (264,940 tokens; image: 1.3). Prefill/concurrency numbers above are from the image.",
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "modality": "text+image->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true,
+        "vision": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 524288,
+      "context_window": 524288,
+      "meta": {
+        "llamaswap": {
+          "arch": "qwen4exp",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "none"
+                  },
+                  "id": "none"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "xhigh"
+                  },
+                  "id": "xhigh"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "params": "Qwen3.8-Flash-Next MoE (abliterated, orcarouter) + MTP head",
+          "quant": "IQR-V4 rtnexp (4-bit w4nl RTN experts, GPTQ 5-bit trunk, int8)",
+          "type": "model"
+        },
+        "n_ctx": 524288
+      }
+    },
+    {
+      "id": "ultimate-heretic",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Qwen3.8-27B Ultimate Heretic W4A16 GPTQ + own DFlash2 (Radiance native, one card)",
+      "description": "DavidAU/Qwen3.8-27B-Ultimate-Heretic-Uncensored @74ac9c3 (uncensored 27B dense) quantized locally to int4 W4A16 g128 by GPTQ (llm-compressor 0.15.0, static act-order, 89 self-generated calibration samples; delta-net a/b projections bf16; ~/dev/llms/dflash/quantize_gptq.py --scheme W4A16) (intermediate deleted after conversion), converted with the self-distilled DFlash2 drafter (~/models/dflash-drafters/ultimate-heretic-dflash2-ft-bf16, rotated int8) by rad-convert + ~/dev/llms/dflash/recipes/q38-27b-w4a16-df2.recipe into ~/models/ultimate-heretic-27b-w4a16-df2.rad (18.6 GiB). Native Radiance via run-radiance + ultimate-heretic.yaml: 262144 ctx, i8 KV (312K tokens, 1.2 full sessions), DFlash2 k=7, max-num-seqs 4, Qwen agentic sampler, reasoning_effort medium (template takes off/low/medium/high/xhigh and DavidAU modes). Replaces the vllm-sly-radiance MXFP4 ultimate-* builds (ultimate-gptq-ft 156 t/s there). MEASURED 2026-11-24 (BetterBench 0.6.1 --quick --decode, 300 W, via llama-swap, memlock infinity): weighted decode 138.8 t/s (math 173, json 172, file_edit 168, code 157, summ 150, reasoning 115, chat 95, prose 74), tok/update 2.5-5.6, step ~33 ms, TTFT p50 85 ms; GSM8K 200 (gsm8k.sh, greedy) 0.845 flexible (MXFP4 vLLM builds: 0.83-0.86). Load ~200 s cold. Run: ~/.betterbench/runs/20261124-215728-ultimate-heretic-w4a16-df2-radiance-native-2-2-0-114.",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "modality": "text->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 262144,
+      "context_window": 262144,
+      "meta": {
+        "llamaswap": {
+          "arch": "qwen35",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "off"
+                  },
+                  "id": "off"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "xhigh"
+                  },
+                  "id": "xhigh"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "params": "27B dense hybrid (GDN + attention) + self-distilled DFlash2 drafter",
+          "quant": "int4 W4A16 g128 GPTQ trunk, int8 head, rotated-int8 DFlash2",
+          "type": "model"
+        },
+        "n_ctx": 262144
+      }
+    },
+    {
+      "id": "ultimate-heretic-sly",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Qwen3.8-27B Ultimate Heretic MXFP4 GPTQ + own DFlash2 (vllm-sly-radiance 1.14.0 native)",
+      "description": "DavidAU/Qwen3.8-27B-Ultimate-Heretic-Uncensored @74ac9c3, MXFP4 W4A16 g32 GPTQ (llm-compressor 0.15.0, Swift-1.5 recipe, ~/dev/llms/dflash/quantize_gptq.py, 2026-11-25) in ~/models-nvme/Qwen3.8-27B-Ultimate-Heretic-MXFP4-GPTQ, with the self-distilled DFlash2 drafter as W4A16 RTN (quant_drafter.py --rtn) in ~/models-nvme/dflash-drafters/ultimate-heretic-dflash2-ft-w4a16-rtn. Served by the NATIVE vllm-sly-radiance 1.14.0 build (~/opt/vllm-sly, no container; ~/dev/vllm-sly-radiance native/install.sh, ROCm 10.1 from AMD's wheels in the venv). GPU_MAX_HW_QUEUES=1 (2 runs a 44-47 ms/step decode mode on most native starts). Swift-27b launch: 262144 ctx, fp8 KV, DFlash2 k=7 greedy draft, R4D_HYBRID, prefix caching, --gpu-memory-utilization 0.91 for the companions, DavidAU chat template, reasoning_effort medium. MEASURED 2026-11-25 (BetterBench 0.6.1 --quick, 300 W, via llama-swap, pinned triton 669b31ac): weighted decode 150.6 t/s (file_edit 182, code 176, math 174, json 164, summ 153, reasoning 134, chat 101, prose 86), update p50 33.8 ms, TTFT p50 86 ms; prefill 2k/16k/64k/128k 3252/3381/2987/2574 t/s; KV 268,156 tokens; GSM8K 200 0.83. Tool calls (qwen3_xml) verified. Run: ~/dev/llms/dflash/results/native-sly/bb-triton-fix.*",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "modality": "text->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 262144,
+      "context_window": 262144,
+      "meta": {
+        "llamaswap": {
+          "arch": "qwen35",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "off"
+                  },
+                  "id": "off"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "xhigh"
+                  },
+                  "id": "xhigh"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "params": "27B dense hybrid (GDN + attention) + self-distilled DFlash2 drafter",
+          "quant": "MXFP4 W4A16 GPTQ trunk, W4A16 RTN DFlash2 drafter",
+          "type": "model"
+        },
+        "n_ctx": 262144
+      }
+    }
+  ]
+}

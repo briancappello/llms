@@ -198,6 +198,22 @@ variants, for example `p1/qwen38-coder-strata#low`. The plugin refreshes every
 }]
 ```
 
+### pi
+
+`extensions/pi` is the pi extension. `llms ensure-clients` adds it to pi's
+`settings.json` and removes the static `llama-swap` provider that older
+versions wrote to `models.json`. Other providers are kept.
+
+- Provider `llama-swap` is this host, at `client_url` from `settings.json`.
+- Each entry of `endpoints.json` in the llms configuration directory adds a
+  provider for another host:
+  `{"taichi": {"baseURL": "http://taichi:4096/v1", "apiKeyFile": "~/.config/llama-swap/taichi-api-key"}}`
+
+Effort levels in `reasoning_effort` map to pi's thinking levels with the same
+name. pi's `high` selects `xhigh` or `max` when a template has no `high`.
+An on/off template kwarg maps to `off` and `medium`. pi has no per-model
+variants, so presets are not mapped.
+
 ## Engines
 
 An engine names a local server process: a binary, its environment, its

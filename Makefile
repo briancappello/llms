@@ -54,6 +54,7 @@ test:
 	cd proxy && go test ./...
 	cd proxy && go vet ./...
 	cd extensions/opencode && bun test
+	cd extensions/pi && bun test
 
 build:
 	rm -rf dist
