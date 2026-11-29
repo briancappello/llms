@@ -148,6 +148,56 @@ machine's model cache and one machine's binaries. `config/` carries
 `settings.example.json`, `registry.example.json` and
 `config.header.example.yaml`, which document every field.
 
+## Model Listing
+
+`llms render` writes what each model can do into the llama-swap
+configuration. llama-swap (v272 or newer) then lists it in `/v1/models`, so
+harnesses discover models instead of listing them by hand.
+
+- `capabilities`: the per-request context, the input and output modalities,
+  and tool support. `disableAuto` is always set, because llama-swap's own
+  discovery misreads most of these servers.
+- `metadata.llms` (listed as `meta.llamaswap.llms`): the output token limit,
+  the thinking levels, and the presets. Each level and preset is an `id` and
+  a `body` that a client merges into its request.
+
+Registry keys, all optional:
+
+```text
+tools          false for a model whose template cannot call tools (default true)
+input          ["text", "image", ...]; default from mmproj
+output_tokens  output limit; default client.maxTokens, else min(context, 65536)
+reasoning      {"effort": [words], "field": "reasoning_effort", "default": word}
+               or {"toggle": "enable_thinking", "default": "on"}
+presets        {"name": {request body fields}}
+```
+
+Declare the levels that the server really reads. Measure them: ik_llama
+ignores `reasoning_effort` and reads only `enable_thinking`, while Strata and
+mainline llama.cpp read the effort words of the template. An entry with no
+`reasoning` uses the distinct values of `client.thinkingLevelMap` when
+`client.compat.supportsReasoningEffort` is true.
+
+### OpenCode
+
+`extensions/opencode` is an OpenCode server plugin with no dependencies. It
+registers one provider per llama-swap endpoint. Levels and presets become
+variants, for example `p1/qwen38-coder-strata#low`. The plugin refreshes every
+`refreshSeconds` and keeps the last good listing when a host is down.
+
+```jsonc
+"plugins": [{
+  "package": "/home/you/dev/llms/extensions/opencode",
+  "options": {
+    "refreshSeconds": 60,
+    "endpoints": {
+      "p1": { "baseURL": "http://127.0.0.1:18080/v1" },
+      "taichi": { "baseURL": "http://taichi:4096/v1", "apiKey": "{file:~/.config/llama-swap/taichi-api-key}" }
+    }
+  }
+}]
+```
+
 ## Engines
 
 An engine names a local server process: a binary, its environment, its

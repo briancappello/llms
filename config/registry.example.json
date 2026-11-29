@@ -31,7 +31,9 @@
     "ctx": 163840,
     "parallel": 2,
     "kv_unified": true,
-    "extra_args": ["--reasoning-preserve", "--temp 0.6", "--top-p 0.95", "--top-k 20", "--min-p 0.0"]
+    "extra_args": ["--reasoning-preserve", "--temp 0.6", "--top-p 0.95", "--top-k 20", "--min-p 0.0"],
+    "reasoning": {"effort": ["none", "low", "medium", "xhigh"], "default": "medium"},
+    "presets": {"no-parallel-tools": {"parallel_tool_calls": false}}
   },
 
   "example-engine": {
