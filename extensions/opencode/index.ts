@@ -19,6 +19,31 @@
  */
 import { toModels, toProvider, type Endpoint } from "./models.ts"
 
+// OpenCode loads one plugin instance per open project, each with its own
+// timer and its own copy of this module. Fetches of the same endpoint share
+// one request per interval through a process-wide map.
+type Inflight = Map<string, { at: number; listing: Promise<{ data?: unknown[] }> }>
+const inflight: Inflight = ((globalThis as any).__llmsLlamaSwapInflight ??= new Map())
+
+async function fetchListing(endpoint: Endpoint, maxAgeMs: number) {
+  const key = `${endpoint.baseURL}\n${endpoint.apiKey ?? ""}`
+  const recent = inflight.get(key)
+  if (recent && Date.now() - recent.at < maxAgeMs) return recent.listing
+  const listing = (async () => {
+    const headers: Record<string, string> = endpoint.apiKey ? { Authorization: `Bearer ${endpoint.apiKey.trim()}` } : {}
+    const response = await fetch(`${endpoint.baseURL.replace(/\/+$/, "")}/models`, {
+      headers,
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) throw new Error(`GET /models returned ${response.status}`)
+    const body = (await response.json()) as { data?: unknown[] }
+    if (!Array.isArray(body?.data)) throw new Error("/models has no data list")
+    return body
+  })()
+  inflight.set(key, { at: Date.now(), listing })
+  return listing
+}
+
 // Plugin.define is the identity function; exporting the object directly keeps
 // this package free of dependencies.
 export default {
@@ -41,28 +66,19 @@ export default {
       }
     })
 
-    const fetchOne = async (id: string, endpoint: Endpoint) => {
-      const headers: Record<string, string> = endpoint.apiKey ? { Authorization: `Bearer ${endpoint.apiKey.trim()}` } : {}
-      const response = await fetch(`${endpoint.baseURL.replace(/\/+$/, "")}/models`, {
-        headers,
-        signal: AbortSignal.timeout(5000),
-      })
-      if (!response.ok) throw new Error(`${id}: GET /models returned ${response.status}`)
-      const listing = (await response.json()) as { data?: unknown[] }
-      if (!Array.isArray(listing?.data)) throw new Error(`${id}: /models has no data list`)
-      return listing
-    }
+    // `created` and `status` change on every request and every load, so
+    // compare what the catalog is built from, not the raw listing.
+    const catalog = (id: string, listing?: { data?: unknown[] }) =>
+      listing ? JSON.stringify(toModels(id, listing as any)) : ""
 
     const refresh = async () => {
       let changed = false
       await Promise.all(
         Object.entries(endpoints).map(async ([id, endpoint]) => {
           try {
-            const listing = await fetchOne(id, endpoint)
-            // Status fields change on every load and unload; only the
-            // definitions matter for the catalog.
-            const stable = { data: listing.data!.map(({ status, ...rest }: any) => rest) }
-            if (JSON.stringify(stable) === JSON.stringify(listings.get(id))) return
+            const listing = await fetchListing(endpoint, Math.min(5000, refreshMs / 2))
+            const stable = { data: listing.data!.map(({ status, created, ...rest }: any) => rest) }
+            if (catalog(id, stable) === catalog(id, listings.get(id))) return
             listings.set(id, stable)
             await ctx.storage.set(`listing/${id}`, stable)
             changed = true
