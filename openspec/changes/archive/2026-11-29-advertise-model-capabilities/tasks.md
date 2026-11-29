@@ -13,7 +13,7 @@
 
 ## 3. Deploy
 
-- [ ] 3.1 Registry entries for p1 (reasoning controls measured 2026-11-29)
-- [ ] 3.2 Render and restart on p1 and taichi; check `/v1/models`
-- [ ] 3.3 Switch OpenCode to the plugin; check models, variants, and a live
+- [x] 3.1 Registry entries for p1 (reasoning controls measured 2026-11-29)
+- [x] 3.2 Render and restart on p1 and taichi; check `/v1/models`
+- [x] 3.3 Switch OpenCode to the plugin; check models, variants, and a live
       request per host

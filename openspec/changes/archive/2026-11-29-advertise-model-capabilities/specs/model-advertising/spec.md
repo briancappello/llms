@@ -46,6 +46,10 @@ name order. Preset IDs SHALL NOT collide with level IDs.
 `metadata.llms.output_tokens` SHALL be registry `output_tokens`, else
 `client.maxTokens`, else the context bounded by 65536.
 
+#### Scenario: Preset named like a level
+- **WHEN** an entry has an effort level `low` and a preset `low`
+- **THEN** rendering fails and names the collision
+
 ### Requirement: OpenCode discovers models from llama-swap
 
 The OpenCode plugin SHALL register one provider per configured endpoint,
