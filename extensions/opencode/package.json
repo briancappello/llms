@@ -1,0 +1,13 @@
+{
+  "name": "opencode-llms-llama-swap",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "OpenCode providers discovered from llama-swap listings rendered by llms",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  }
+}

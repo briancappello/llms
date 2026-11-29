@@ -1,0 +1,128 @@
+{
+  "data": [
+    {
+      "id": "cyber-tiel",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Cyber Tiel Coder 35B A3B (UD-IQ4_XS, MTP)",
+      "description": "ik-cuda via verbatim cmd until llms stops injecting flags (ik has no --kv-unified). MTP n_max=1. n-cpu-moe 35: peak 7.3 GB VRAM at 4k prompt, gen 23.6-26.8 tok/s, MTP acceptance 78-86%. n-cpu-moe 33 loads (7.8 GB) but OOMs in the CUDA pool on first request.",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "modality": "text->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 131072,
+      "context_window": 131072,
+      "meta": {
+        "llamaswap": {
+          "arch": "qwen35moe",
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "chat_template_kwargs": {
+                      "enable_thinking": false
+                    }
+                  },
+                  "id": "off"
+                },
+                {
+                  "body": {
+                    "chat_template_kwargs": {
+                      "enable_thinking": true
+                    }
+                  },
+                  "id": "on"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "quant": "UD-IQ4_XS",
+          "trained_ctx": 262144,
+          "type": "model"
+        },
+        "n_ctx": 131072
+      }
+    },
+    {
+      "id": "qwen38-coder-strata",
+      "object": "model",
+      "owned_by": "llama-swap",
+      "name": "Qwen3.8-Flash-Next Coder (IQ1_M, Strata)",
+      "description": "ISTA-DASLab Coder IQ1_M served by Strata's serve.server with the local source build (build/strata 0.1.51). Run config: ~/.config/llms/strata/coder-iq1_m-256k-r832.json: 262144 context, KV streaming (32K in VRAM), no MTP draft layer (does not fit beside 256K on 8 GB), --vram-reserve-mib 832. No vision.",
+      "architecture": {
+        "input_modalities": [
+          "text"
+        ],
+        "modality": "text->text",
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "capabilities": {
+        "function_calling": true
+      },
+      "supported_parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "context_length": 262144,
+      "context_window": 262144,
+      "meta": {
+        "llamaswap": {
+          "capability": "chat",
+          "llms": {
+            "output_tokens": 65536,
+            "reasoning": {
+              "levels": [
+                {
+                  "body": {
+                    "reasoning_effort": "none"
+                  },
+                  "id": "none"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "low"
+                  },
+                  "id": "low"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "medium"
+                  },
+                  "id": "medium"
+                },
+                {
+                  "body": {
+                    "reasoning_effort": "xhigh"
+                  },
+                  "id": "xhigh"
+                }
+              ]
+            },
+            "schema": 1
+          },
+          "quant": "IQ1_M",
+          "type": "model"
+        },
+        "n_ctx": 262144
+      }
+    }
+  ]
+}

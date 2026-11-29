@@ -8,8 +8,8 @@
 
 ## 2. OpenCode plugin
 
-- [ ] 2.1 `extensions/opencode`: pure listing-to-model mapping with tests
-- [ ] 2.2 Provider registration, refresh, last-good cache
+- [x] 2.1 `extensions/opencode`: pure listing-to-model mapping with tests
+- [x] 2.2 Provider registration, refresh, last-good cache
 
 ## 3. Deploy
 

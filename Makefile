@@ -53,6 +53,7 @@ test:
 	uv run --extra gguf python -m unittest discover -s tests -v
 	cd proxy && go test ./...
 	cd proxy && go vet ./...
+	cd extensions/opencode && bun test
 
 build:
 	rm -rf dist
