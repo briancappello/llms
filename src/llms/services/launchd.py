@@ -113,7 +113,7 @@ class LaunchdBackend(ServiceBackend):
             "KeepAlive": {"SuccessfulExit": False},
             "StandardOutPath": log,
             "StandardErrorPath": log,
-            "EnvironmentVariables": {"PATH": self.service_path()},
+            "EnvironmentVariables": {"PATH": self.service_path(), **self.settings.service.get("env", {})},
             # Background agents are throttled (CPU, I/O, timers); inference is not background work.
             "ProcessType": "Interactive",
         }

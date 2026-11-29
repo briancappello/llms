@@ -76,6 +76,44 @@ def _validate_engines(engines):
             raise ValueError(f"engine {name} unload_timeout must be a non-negative integer")
 
 
+SERVICE_KEYS = {"env", "systemd"}
+SYSTEMD_SECTIONS = {"unit", "service"}
+SYSTEMD_DIRECTIVE = re.compile(r"^[A-Z][A-Za-z]+$")
+# Directives the generated unit owns: verification depends on them.
+SYSTEMD_OWNED = {"Description", "Type", "ExecStart", "Restart"}
+
+
+def _validate_service(service):
+    """Host-specific additions to every generated service definition.
+
+    `env` applies on both backends. `systemd` adds [Unit] and [Service]
+    directives, for what one host needs and drop-ins would otherwise carry
+    (a GPU pin, a long start timeout, KillMode, LimitMEMLOCK). Drop-ins stay
+    refused, so everything that shapes the unit is rendered and verified.
+    """
+    if not isinstance(service, dict) or service.keys() - SERVICE_KEYS:
+        raise ValueError(f"service must be an object with known keys: {sorted(SERVICE_KEYS)}")
+    env = service.get("env", {})
+    if not isinstance(env, dict):
+        raise ValueError("service env must be a mapping")
+    for key, value in env.items():
+        if not isinstance(key, str) or not ENV_NAME.match(key):
+            raise ValueError(f"service env name {key!r} must match {ENV_NAME.pattern}")
+        if not isinstance(value, str) or any(c in value for c in "\x00\r\n"):
+            raise ValueError(f"service env value for {key} must be a single-line string")
+    systemd = service.get("systemd", {})
+    if not isinstance(systemd, dict) or systemd.keys() - SYSTEMD_SECTIONS:
+        raise ValueError(f"service systemd must be an object with sections {sorted(SYSTEMD_SECTIONS)}")
+    for section, directives in systemd.items():
+        if not isinstance(directives, dict):
+            raise ValueError(f"service systemd {section} must be a mapping of directive to value")
+        for key, value in directives.items():
+            if not isinstance(key, str) or not SYSTEMD_DIRECTIVE.match(key) or key in SYSTEMD_OWNED or key == "Environment":
+                raise ValueError(f"service systemd {section} directive {key!r} is invalid or owned by llms (use env for Environment)")
+            if not isinstance(value, str) or not value or any(c in value for c in "\x00\r\n"):
+                raise ValueError(f"service systemd {section} {key} must be a non-empty single-line string")
+
+
 def _validate_companions(companions):
     """Validate persistent non-chat model services managed beside llama-swap."""
     if not isinstance(companions, dict):
@@ -131,6 +169,7 @@ class Settings:
     hf_token: str | None = field(default=None, repr=False)
     engines: dict = field(default_factory=dict)
     companions: dict = field(default_factory=dict)
+    service: dict = field(default_factory=dict)
 
     def __post_init__(self):
         from .services import resolve_service_manager
@@ -180,6 +219,7 @@ class Settings:
         ):
             raise ValueError("gpu_memory_mib must be a positive integer or null")
         _validate_engines(self.engines)
+        _validate_service(self.service)
 
     @property
     def resolved_service_manager(self):
@@ -230,7 +270,7 @@ class Settings:
                     if env[key].lower() not in ("true", "false", "1", "0"):
                         raise ValueError("LLMS_PRELOAD must be true, false, 1, or 0")
                     values[f.name] = env[key].lower() in ("true", "1")
-                elif f.name in ("engines", "companions"):
+                elif f.name in ("engines", "companions", "service"):
                     try:
                         values[f.name] = json.loads(env[key])
                     except json.JSONDecodeError as exc:

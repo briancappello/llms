@@ -30,10 +30,20 @@ class SystemdBackend(ServiceBackend):
         ServiceBackend._require_single_line(value)
         return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$") + '"'
 
+    @staticmethod
+    def environment(key, value):
+        # Environment= expands % specifiers but not $; ExecStart= expands both.
+        return 'Environment="' + (key + "=" + value).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
+
     def render(self, logical, description, args):
-        return ("[Unit]\nDescription=" + description + "\n\n[Service]\nType=simple\nExecStart="
-                + " ".join(self.quote(a) for a in args)
-                + "\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n")
+        service = self.settings.service
+        systemd = service.get("systemd", {})
+        unit = "".join(f"{key}={value}\n" for key, value in sorted(systemd.get("unit", {}).items()))
+        env = "".join(self.environment(key, value) + "\n" for key, value in sorted(service.get("env", {}).items()))
+        extra = "".join(f"{key}={value}\n" for key, value in sorted(systemd.get("service", {}).items()))
+        return ("[Unit]\nDescription=" + description + "\n" + unit + "\n[Service]\nType=simple\n" + env
+                + "ExecStart=" + " ".join(self.quote(a) for a in args)
+                + "\nRestart=on-failure\n" + extra + "\n[Install]\nWantedBy=default.target\n")
 
     def _link_command(self, path):
         return shlex.join([self.settings.systemctl, "--user", "link", str(path)])

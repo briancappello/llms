@@ -210,6 +210,15 @@ class LaunchdBackendTests(unittest.TestCase):
         # deterministic: regenerating yields identical bytes
         self.assertEqual(self.manager._service_definition()[1], path.read_text())
 
+    def test_service_env_joins_path_and_systemd_directives_are_ignored(self):
+        settings = replace(self.settings, service={"env": {"METAL_DEVICE": "0"},
+                                                   "systemd": {"service": {"KillMode": "mixed"}}})
+        text = ModelManager(settings, runner=self.runner, opener=self.opener)._service_definition()[1]
+        job = plistlib.loads(text.encode())
+        self.assertEqual(job["EnvironmentVariables"]["METAL_DEVICE"], "0")
+        self.assertIn("PATH", job["EnvironmentVariables"])
+        self.assertNotIn("KillMode", text)
+
     @unittest.skipUnless(shutil.which("plutil"), "plutil is macOS-only")
     def test_plutil_lint(self):
         path = self.manager.install_service()

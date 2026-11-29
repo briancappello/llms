@@ -836,6 +836,35 @@ class ServiceTests(IsolatedTest):
         self.runner.assert_not_called()
 
 
+    def test_service_settings_render_into_the_verified_unit(self):
+        plain = self.unit.read_text()
+        settings = replace(self.settings, service={
+            "env": {"MESA_VK_DEVICE_SELECT": "1002:7551!", "PCT": "50%"},
+            "systemd": {"unit": {"After": "network-online.target", "Wants": "network-online.target"},
+                        "service": {"TimeoutStartSec": "600", "KillMode": "mixed", "LimitMEMLOCK": "infinity"}}})
+        manager = ModelManager(settings, probe=self.probe, opener=self.opener, runner=self.runner)
+        text = manager._service_definition()[1]
+        self.assertEqual(text.splitlines()[:4], ["[Unit]", "Description=llama-swap model server",
+                                                 "After=network-online.target", "Wants=network-online.target"])
+        self.assertIn('Environment="MESA_VK_DEVICE_SELECT=1002:7551!"\nEnvironment="PCT=50%%"\nExecStart=', text)
+        self.assertIn("Restart=on-failure\nKillMode=mixed\nLimitMEMLOCK=infinity\nTimeoutStartSec=600\n\n[Install]", text)
+        self.assertEqual(ModelManager(self.settings, runner=self.runner)._service_definition()[1], plain)
+        self.unit.write_text(text)
+        manager.service("restart")
+        self.assertEqual(self.actions[-1], ["systemctl", "--user", "restart", "llama-swap.service"])
+        with self.assertRaisesRegex(ManagerError, "not the unmodified unit"):
+            self.manager.service("restart")
+
+    def test_service_settings_validated(self):
+        for bad in ({"systemd": {"service": {"ExecStart": "/bin/sh"}}},
+                    {"systemd": {"service": {"Environment": "A=b"}}},
+                    {"systemd": {"install": {"WantedBy": "x"}}},
+                    {"systemd": {"service": {"KillMode": "mixed\nExecStart=/bin/sh"}}},
+                    {"env": {"lower": "x"}},
+                    {"other": {}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                replace(self.settings, service=bad)
+
     def test_start_restart_stop_require_matching_loaded_unit(self):
         for action in ("start", "restart", "stop"):
             self.manager.service(action)
