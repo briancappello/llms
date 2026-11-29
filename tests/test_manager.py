@@ -368,6 +368,75 @@ class PureTests(IsolatedTest):
             args = shlex.split(result["models"][name]["cmd"])
             self.assertEqual(args[args.index("-c") + 1], context)
 
+    def rendered(self, registry, settings=None):
+        return yaml.safe_load(render_config(registry, "{}", settings or self.settings))["models"]
+
+    def test_capabilities_are_explicit_per_request_and_skip_discovery(self):
+        models = self.rendered({"split": entry(ctx=4096, parallel=2, kv_unified=False),
+                                "vision": entry(mmproj="/models/mmproj.gguf"),
+                                "no-tools": entry(tools=False)})
+        self.assertEqual(models["split"]["capabilities"],
+                         {"disableAuto": True, "in": ["text"], "out": ["text"], "context": 2048, "tools": True})
+        self.assertEqual(models["vision"]["capabilities"]["in"], ["text", "image"])
+        self.assertNotIn("tools", models["no-tools"]["capabilities"])
+        self.assertEqual(models["split"]["metadata"]["llms"], {"schema": 1, "output_tokens": 2048})
+
+    def test_custom_engine_and_video_capabilities(self):
+        settings = self.engine_settings(rad={"kind": "custom", "server": "./radiance"})
+        models = self.rendered({"chat": {"capability": "chat", "engine": "rad", "ctx": 262144, "trained_ctx": 1048576,
+                                         "input": ["text", "image"], "output_tokens": 32768},
+                                "video": {"capability": "video", "engine": "rad", "ctx": 1024}}, settings)
+        self.assertEqual(models["chat"]["capabilities"]["context"], 262144)
+        self.assertEqual(models["chat"]["capabilities"]["in"], ["text", "image"])
+        self.assertEqual(models["chat"]["metadata"]["llms"]["output_tokens"], 32768)
+        self.assertEqual(models["video"]["capabilities"],
+                         {"disableAuto": True, "in": ["text"], "out": ["video"], "context": 1024})
+        self.assertEqual(models["video"]["metadata"]["llms"], {"schema": 1})
+
+    def test_reasoning_effort_toggle_default_and_presets(self):
+        models = self.rendered({
+            "effort": entry(reasoning={"effort": ["none", "low", "xhigh"], "default": "low"},
+                            presets={"precise": {"temperature": 0.2}}),
+            "toggle": entry(reasoning={"toggle": "enable_thinking", "default": "on"})})
+        llms = models["effort"]["metadata"]["llms"]
+        self.assertEqual(llms["reasoning"], {"default": "low", "levels": [
+            {"id": "none", "body": {"reasoning_effort": "none"}},
+            {"id": "low", "body": {"reasoning_effort": "low"}},
+            {"id": "xhigh", "body": {"reasoning_effort": "xhigh"}}]})
+        self.assertEqual(llms["presets"], [{"id": "precise", "body": {"temperature": 0.2}}])
+        self.assertEqual(models["toggle"]["metadata"]["llms"]["reasoning"]["levels"], [
+            {"id": "off", "body": {"chat_template_kwargs": {"enable_thinking": False}}},
+            {"id": "on", "body": {"chat_template_kwargs": {"enable_thinking": True}}}])
+
+    def test_reasoning_falls_back_to_pi_effort_map(self):
+        client = {"compat": {"supportsReasoningEffort": True, "thinkingFormat": "openai"}, "input": ["text", "image"],
+                  "maxTokens": 4096,
+                  "thinkingLevelMap": {"high": "xhigh", "low": "low", "medium": "medium", "minimal": None, "off": "none"}}
+        model = self.rendered({"x": entry(client=client)})["x"]
+        self.assertEqual([level["id"] for level in model["metadata"]["llms"]["reasoning"]["levels"]],
+                         ["none", "low", "medium", "xhigh"])
+        self.assertEqual(model["capabilities"]["in"], ["text", "image"])
+        self.assertEqual(model["metadata"]["llms"]["output_tokens"], 4096)
+        chat_template = {"thinkingLevelMap": {"off": "false", "low": "true"}}
+        self.assertNotIn("reasoning", self.rendered({"x": entry(client=chat_template)})["x"]["metadata"]["llms"])
+
+    def test_invalid_advertising_rejected(self):
+        for bad in ({"reasoning": {"effort": ["low"], "toggle": "enable_thinking"}},
+                    {"reasoning": {}},
+                    {"reasoning": {"effort": ["low", "low"]}},
+                    {"reasoning": {"effort": ["low"], "default": "high"}},
+                    {"reasoning": {"effort": ["low"], "budget": 1}},
+                    {"reasoning": {"toggle": "enable_thinking", "field": "x"}},
+                    {"reasoning": {"effort": ["a#b"]}},
+                    {"reasoning": {"effort": ["low"]}, "presets": {"low": {"temperature": 0}}},
+                    {"presets": {"empty": {}}},
+                    {"presets": {"bad/id": {"temperature": 0}}},
+                    {"input": ["text", "smell"]},
+                    {"tools": "yes"},
+                    {"output_tokens": 0}):
+            with self.subTest(bad=bad), self.assertRaises(ManagerError):
+                render_config({"x": entry(**bad)}, "{}", self.settings)
+
     def test_shards_validate_entire_group_and_use_first(self):
         files = [f"sub/model-Q4_K_M-{i:05}-of-00003.gguf" for i in (1, 2, 3)]
         self.assertEqual(shard_group(files[2], files), files)

@@ -252,6 +252,146 @@ def _custom_ctx(entry, name):
     return ctx
 
 
+def client_context(entry, name, settings):
+    """The window one request can use: what clients and the listing advertise."""
+    engine = settings.engines.get(entry.get("engine") or "", {})
+    if engine.get("kind") == "custom" and not entry.get("cmd"):
+        return _custom_ctx(entry, name)
+    context = int(entry.get("ctx") or entry.get("trained_ctx") or 4096)
+    if entry.get("kv_unified") is False:
+        context //= int(entry.get("parallel", 4))
+    return min(context, int(entry.get("trained_ctx") or context))
+
+
+# pi's thinking levels, lowest first; a registry thinkingLevelMap is read in
+# this order when an entry declares no reasoning block of its own.
+CANONICAL_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+DEFAULT_OUTPUT_TOKENS = 65536
+MODALITIES = ("text", "image", "audio", "video")
+VARIANT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _string_list(value, what, name):
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) and v for v in value):
+        raise ManagerError(f"{what} must be a non-empty list of strings for {name}")
+    if len(set(value)) != len(value):
+        raise ManagerError(f"{what} has duplicates for {name}")
+    return list(value)
+
+
+def _variant_id(value, what, name):
+    if not isinstance(value, str) or not VARIANT_ID_RE.match(value):
+        raise ManagerError(f"{what} {value!r} for {name} must be letters, digits, '.', '_' or '-'")
+    return value
+
+
+def _client_block(entry):
+    client = entry.get("client")
+    return client if isinstance(client, dict) else {}
+
+
+def _reasoning(entry, name):
+    """Thinking levels as request-body patches, lowest first, and the default."""
+    reasoning = entry.get("reasoning")
+    if reasoning is None:
+        # Fallback for entries written for pi: only an effort-word map is
+        # unambiguous, so a chat-template thinkingLevelMap is not translated.
+        client = _client_block(entry)
+        level_map = client.get("thinkingLevelMap")
+        compat = client.get("compat") if isinstance(client.get("compat"), dict) else {}
+        if not isinstance(level_map, dict) or compat.get("supportsReasoningEffort") is not True:
+            return None
+        words = []
+        for level in CANONICAL_LEVELS:
+            word = level_map.get(level)
+            if isinstance(word, str) and word and word not in words:
+                words.append(word)
+        if not words:
+            return None
+        reasoning = {"effort": words}
+    if not isinstance(reasoning, dict):
+        raise ManagerError(f"reasoning must be an object for {name}")
+    unknown = sorted(set(reasoning) - {"effort", "field", "toggle", "default"})
+    if unknown:
+        raise ManagerError(f"unknown reasoning keys for {name}: {', '.join(unknown)}")
+    if ("effort" in reasoning) == ("toggle" in reasoning):
+        raise ManagerError(f"reasoning for {name} must set exactly one of effort or toggle")
+    if "effort" in reasoning:
+        field = reasoning.get("field", "reasoning_effort")
+        if not isinstance(field, str) or not field:
+            raise ManagerError(f"reasoning.field must be a non-empty string for {name}")
+        levels = [{"id": _variant_id(word, "reasoning level", name), "body": {field: word}}
+                  for word in _string_list(reasoning["effort"], "reasoning.effort", name)]
+    else:
+        kwarg = reasoning["toggle"]
+        if "field" in reasoning:
+            raise ManagerError(f"reasoning.field applies only to effort levels for {name}")
+        if not isinstance(kwarg, str) or not kwarg:
+            raise ManagerError(f"reasoning.toggle must be a chat template kwarg name for {name}")
+        levels = [{"id": state, "body": {"chat_template_kwargs": {kwarg: state == "on"}}} for state in ("off", "on")]
+    out = {"levels": levels}
+    if "default" in reasoning:
+        if reasoning["default"] not in [level["id"] for level in levels]:
+            raise ManagerError(f"reasoning.default {reasoning['default']!r} is not a level of {name}")
+        out["default"] = reasoning["default"]
+    return out
+
+
+def _presets(entry, name, taken):
+    presets = entry.get("presets", {})
+    if not isinstance(presets, dict):
+        raise ManagerError(f"presets must be an object of request bodies for {name}")
+    out = []
+    for preset, body in sorted(presets.items()):
+        _variant_id(preset, "preset", name)
+        if preset in taken:
+            raise ManagerError(f"preset {preset!r} for {name} has the same name as a reasoning level")
+        if not isinstance(body, dict) or not body:
+            raise ManagerError(f"preset {preset!r} for {name} must be a non-empty request body object")
+        out.append({"id": preset, "body": copy.deepcopy(body)})
+    return out
+
+
+def advertise(entry, name, settings):
+    """The capabilities block and metadata.llms object llama-swap lists for a model.
+
+    Discovery is off: llama-swap's probes misread most of our servers (no
+    tools from ik_llama, Strata, Radiance or vLLM; vLLM's whole KV pool as the
+    context), and the registry already knows. Needs llama-swap v272 or newer.
+    """
+    chat = entry.get("capability") == "chat"
+    client = _client_block(entry)
+    context = client_context(entry, name, settings)
+    if "input" in entry:
+        inputs = _string_list(entry["input"], "input", name)
+    elif isinstance(client.get("input"), list):
+        inputs = _string_list(client["input"], "client.input", name)
+    else:
+        inputs = ["text", "image"] if entry.get("mmproj") else ["text"]
+    if not set(inputs) <= set(MODALITIES):
+        raise ManagerError(f"input for {name} must use {', '.join(MODALITIES)}")
+    tools = entry.get("tools", True)
+    if not isinstance(tools, bool):
+        raise ManagerError(f"tools must be true or false for {name}")
+    capabilities = {"disableAuto": True, "in": inputs, "out": ["text"] if chat else [entry["capability"]],
+                    "context": context}
+    if chat and tools:
+        capabilities["tools"] = True
+    llms = {"schema": 1}
+    if chat:
+        output = entry.get("output_tokens", client.get("maxTokens", min(context, DEFAULT_OUTPUT_TOKENS)))
+        if isinstance(output, bool) or not isinstance(output, int) or output < 1:
+            raise ManagerError(f"output_tokens must be a positive integer for {name}")
+        llms["output_tokens"] = output
+        reasoning = _reasoning(entry, name)
+        if reasoning:
+            llms["reasoning"] = reasoning
+        presets = _presets(entry, name, {level["id"] for level in (reasoning or {}).get("levels", [])})
+        if presets:
+            llms["presets"] = presets
+    return capabilities, llms
+
+
 def _llama_model_args(entry, name, macros, mtp_args=DEFAULT_MTP_ARGS):
     """The llama.cpp-shaped part of a command: weights, context, slots, tuning.
 
@@ -366,7 +506,10 @@ def render_config(registry, header, settings):
         for key in ("proxy", "checkEndpoint", "useModelName", "unloadTimeout", "aliases", "env"):
             if key in entry:
                 model[key] = entry[key]
+        capabilities, llms = advertise(entry, name, settings)
+        model["capabilities"] = capabilities
         model["metadata"] = {key: entry[key] for key in ("capability", "quant", "arch", "trained_ctx", "params") if entry.get(key) is not None}
+        model["metadata"]["llms"] = llms
         models[name] = model
     startup = hooks.get("on_startup", {})
     if "preload" in startup:
@@ -758,14 +901,7 @@ class ModelManager:
         for name, entry in sorted(self.load_registry().items()):
             if entry.get("capability") != "chat":
                 continue
-            engine = self.settings.engines.get(entry.get("engine") or "", {})
-            if engine.get("kind") == "custom" and not entry.get("cmd"):
-                context = _custom_ctx(entry, name)
-            else:
-                context = int(entry.get("ctx") or entry.get("trained_ctx") or 4096)
-                if entry.get("kv_unified") is False:
-                    context //= int(entry.get("parallel", 4))
-                context = min(context, int(entry.get("trained_ctx") or context))
+            context = client_context(entry, name, self.settings)
             model = {"id": name, "name": entry.get("display", name), "reasoning": True,
                      "input": ["text", "image"] if entry.get("mmproj") else ["text"],
                      "contextWindow": context, "maxTokens": min(context, 65536),
