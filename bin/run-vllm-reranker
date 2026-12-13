@@ -10,6 +10,8 @@ CONFIG="${VLLM_BUILD_CONFIG:-$ROOT/config/vllm-build.env}"
 [[ -f "$CONFIG" ]] || { echo "error: build config not found: $CONFIG" >&2; exit 1; }
 # shellcheck source=../config/vllm-build.env
 source "$CONFIG"
+# shellcheck source=_vllm-env.sh
+source "$ROOT/bin/_vllm-env.sh"
 
 MODEL="${VLLM_RERANKER_MODEL:-BAAI/bge-reranker-v2-m3}"
 PORT="${VLLM_RERANKER_PORT:-8010}"
@@ -18,9 +20,9 @@ VLLM="$VLLM_PREFIX/runtime/bin/vllm"
 
 [[ -x "$VLLM" ]] || { echo "error: vLLM is not built; run make vllm" >&2; exit 1; }
 if [[ "${VLLM_INSTALL:-source}" == wheel ]]; then
-    # The wheel's ROCm lives in the venv; keep the system one out of the process.
-    unset LD_LIBRARY_PATH
-    export PATH="$VLLM_PREFIX/runtime/bin:$PATH"
+    # Setting LD_LIBRARY_PATH to the wheel's rocm-sdk libs keeps host loader
+    # fallbacks such as NixOS nix-ld from injecting a second ROCm into the process.
+    configure_vllm_wheel_env "$VLLM_PREFIX/runtime"
 else
     [[ -e "$MPI_PREFIX/lib/libmpi_cxx.so.40" ]] || { echo "error: private OpenMPI runtime is missing" >&2; exit 1; }
     export LD_LIBRARY_PATH="$MPI_PREFIX/lib:/opt/rocm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

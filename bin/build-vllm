@@ -21,6 +21,8 @@ done
 [[ -f "$CONFIG" ]] || die "build config not found: $CONFIG"
 # shellcheck source=../config/vllm-build.env
 source "$CONFIG"
+# shellcheck source=_vllm-env.sh
+source "$ROOT/bin/_vllm-env.sh"
 
 REF="$VLLM_REF"
 ARCH="$VLLM_GPU_ARCH"
@@ -168,23 +170,42 @@ prepare_python() {
         'cmake<4' ninja wheel 'setuptools<80' 'pybind11<3.1.0' Cython
 }
 
-# The wheel's torch loads ROCm from its rocm-sdk wheels; /opt/rocm on the
-# library path would mix a second HIP runtime into the process. Run from /
-# so no rocm_sdk/ in the working directory shadows the venv's package.
+# The wheel's torch loads ROCm from its rocm-sdk wheels; setting
+# LD_LIBRARY_PATH to those wheel directories keeps host loader fallbacks
+# such as NixOS nix-ld from mixing a second ROCm runtime into the process.
+# Run from / so no rocm_sdk/ in the working directory shadows the venv's package.
 check_wheel() {
+    local wheel_lib_path
+    wheel_lib_path="$(vllm_wheel_library_path "$VENV")"
     if ((DRY_RUN)); then
-        printf '+ validate ROCm PyTorch and vLLM without LD_LIBRARY_PATH\n'
+        if [[ -n "$wheel_lib_path" ]]; then
+            printf '+ validate ROCm vLLM and PyTorch with LD_LIBRARY_PATH=%q\n' "$wheel_lib_path"
+        else
+            printf '+ validate ROCm vLLM and PyTorch without LD_LIBRARY_PATH\n'
+        fi
         return
     fi
-    (cd / && env -u LD_LIBRARY_PATH HIP_VISIBLE_DEVICES="${HIP_VISIBLE_DEVICES:-0}" "$VENV/bin/python" - <<'PY'
-import torch
+    local -a env_args=(-u LD_LIBRARY_PATH)
+    if [[ -n "$wheel_lib_path" ]]; then
+        env_args=(LD_LIBRARY_PATH="$wheel_lib_path")
+    fi
+    (cd / && env "${env_args[@]}" HIP_VISIBLE_DEVICES="${HIP_VISIBLE_DEVICES:-0}" VLLM_CHECK_VENV="$VENV" "$VENV/bin/python" - <<'PY'
+import os
 import vllm
+import torch
 
 assert torch.version.hip, f"expected ROCm PyTorch, got {torch.__version__}"
 assert torch.cuda.is_available(), "ROCm PyTorch cannot access a GPU"
 assert (torch.ones(4, device="cuda") + 1).sum().item() == 8.0, "GPU kernel check failed"
-hip = {line.split()[-1] for line in open("/proc/self/maps") if "libamdhip64" in line}
-assert all(not path.startswith("/opt/rocm") for path in hip), f"system HIP runtime loaded: {hip}"
+venv_root = os.path.realpath(os.environ["VLLM_CHECK_VENV"]) + os.sep
+rocm_libs = {
+    os.path.realpath(line.split()[-1])
+    for line in open("/proc/self/maps")
+    if any(name in line for name in ("libamdhip64", "libamd_comgr", "librocprofiler"))
+}
+assert rocm_libs, "expected ROCm shared libraries to be mapped"
+leaked = sorted(path for path in rocm_libs if not path.startswith(venv_root))
+assert not leaked, f"non-venv ROCm libraries loaded: {leaked}"
 print(f"vLLM {vllm.__version__}, PyTorch {torch.__version__}, HIP {torch.version.hip}, {torch.cuda.get_device_name(0)}")
 PY
     )
