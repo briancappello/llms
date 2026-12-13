@@ -112,6 +112,12 @@ def _validate_service(service):
                 raise ValueError(f"service systemd {section} directive {key!r} is invalid or owned by llms (use env for Environment)")
             if not isinstance(value, str) or not value or any(c in value for c in "\x00\r\n"):
                 raise ValueError(f"service systemd {section} {key} must be a non-empty single-line string")
+            if key == "StartLimitBurst" and (not value.isdecimal() or int(value) < 1):
+                raise ValueError(f"service systemd {section} StartLimitBurst must be a positive integer")
+            if key in ("StartLimitIntervalSec", "StartLimitInterval"):
+                normalized = value.strip().lower()
+                if normalized == "infinity" or re.fullmatch(r"0+\s*[a-z]*", normalized):
+                    raise ValueError(f"service systemd {section} {key} must not disable start-limit protection")
 
 
 def _validate_companions(companions):

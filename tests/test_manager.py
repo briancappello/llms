@@ -831,8 +831,14 @@ class ServiceTests(IsolatedTest):
                         "service": {"TimeoutStartSec": "600", "KillMode": "mixed", "LimitMEMLOCK": "infinity"}}})
         manager = ModelManager(settings, probe=self.probe, opener=self.opener, runner=self.runner)
         text = manager._service_definition()[1]
-        self.assertEqual(text.splitlines()[:4], ["[Unit]", "Description=llama-swap model server",
-                                                 "After=network-online.target", "Wants=network-online.target"])
+        self.assertEqual(text.splitlines()[:6], [
+            "[Unit]",
+            "Description=llama-swap model server",
+            "After=network-online.target",
+            "StartLimitBurst=5",
+            "StartLimitIntervalSec=300",
+            "Wants=network-online.target",
+        ])
         self.assertIn('Environment="MESA_VK_DEVICE_SELECT=1002:7551!"\nEnvironment="PCT=50%%"\nExecStart=', text)
         self.assertIn("Restart=on-failure\nKillMode=mixed\nLimitMEMLOCK=infinity\nTimeoutStartSec=600\n\n[Install]", text)
         self.assertEqual(ModelManager(self.settings, runner=self.runner)._service_definition()[1], plain)
@@ -842,11 +848,27 @@ class ServiceTests(IsolatedTest):
         with self.assertRaisesRegex(ManagerError, "not the unmodified unit"):
             self.manager.service("restart")
 
+    def test_default_unit_start_limits_and_overrides(self):
+        plain = self.unit.read_text()
+        self.assertIn("StartLimitBurst=5\nStartLimitIntervalSec=300\n", plain)
+        settings = replace(self.settings, service={
+            "systemd": {"unit": {"StartLimitBurst": "10", "StartLimitIntervalSec": "120"}}})
+        manager = ModelManager(settings, probe=self.probe, opener=self.opener, runner=self.runner)
+        text = manager._service_definition()[1]
+        self.assertIn("StartLimitBurst=10\nStartLimitIntervalSec=120\n", text)
+        self.assertNotIn("StartLimitBurst=5", text)
+        self.assertNotIn("StartLimitIntervalSec=300", text)
+
     def test_service_settings_validated(self):
         for bad in ({"systemd": {"service": {"ExecStart": "/bin/sh"}}},
                     {"systemd": {"service": {"Environment": "A=b"}}},
                     {"systemd": {"install": {"WantedBy": "x"}}},
                     {"systemd": {"service": {"KillMode": "mixed\nExecStart=/bin/sh"}}},
+                    {"systemd": {"unit": {"StartLimitBurst": "0"}}},
+                    {"systemd": {"unit": {"StartLimitBurst": "abc"}}},
+                    {"systemd": {"unit": {"StartLimitIntervalSec": "0"}}},
+                    {"systemd": {"unit": {"StartLimitIntervalSec": "0s"}}},
+                    {"systemd": {"unit": {"StartLimitIntervalSec": "infinity"}}},
                     {"env": {"lower": "x"}},
                     {"other": {}}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -1086,7 +1108,9 @@ class CompanionServiceTests(IsolatedTest):
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     def test_install_is_nonoverwriting(self):
-        self.assertIn(str(self.server), self.unit.read_text())
+        unit_text = self.unit.read_text()
+        self.assertIn(str(self.server), unit_text)
+        self.assertIn("StartLimitBurst=5\nStartLimitIntervalSec=300\n", unit_text)
         with self.assertRaises(FileExistsError):
             self.manager.install_companions()
 

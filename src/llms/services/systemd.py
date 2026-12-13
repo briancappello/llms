@@ -13,6 +13,13 @@ from .base import ServiceBackend
 PROPERTIES = ("Id", "LoadState", "FragmentPath", "ExecStart", "ActiveState", "MainPID",
               "ControlPID", "NeedDaemonReload", "DropInPaths", "Transient", "Type")
 
+# Default [Unit] start-limit directives so a failing service with RestartSec >= 2
+# (such as RestartSec=5) hits start-limit-hit instead of crash-looping forever.
+DEFAULT_UNIT_DIRECTIVES = {
+    "StartLimitBurst": "5",
+    "StartLimitIntervalSec": "300",
+}
+
 
 class SystemdBackend(ServiceBackend):
     name = "systemd"
@@ -38,7 +45,8 @@ class SystemdBackend(ServiceBackend):
     def render(self, logical, description, args):
         service = self.settings.service
         systemd = service.get("systemd", {})
-        unit = "".join(f"{key}={value}\n" for key, value in sorted(systemd.get("unit", {}).items()))
+        unit_directives = {**DEFAULT_UNIT_DIRECTIVES, **systemd.get("unit", {})}
+        unit = "".join(f"{key}={value}\n" for key, value in sorted(unit_directives.items()))
         env = "".join(self.environment(key, value) + "\n" for key, value in sorted(service.get("env", {}).items()))
         extra = "".join(f"{key}={value}\n" for key, value in sorted(systemd.get("service", {}).items()))
         return ("[Unit]\nDescription=" + description + "\n" + unit + "\n[Service]\nType=simple\n" + env
