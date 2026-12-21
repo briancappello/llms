@@ -43,8 +43,9 @@ jobs:
 
       - name: Shell entry points parse under /bin/bash (3.2 on macOS)
         run: |
-          for script in bin/build-engine bin/build-vllm bin/run-vllm-reranker bin/run-vllm-embeddings \
-                        bench/legacy/*/*.sh bench/swebench/*.sh; do
+          for script in bin/build-engine bin/build-vllm bin/build-colab-artifact bin/colab-g4 \
+                        bin/run-vllm-reranker bin/run-vllm-embeddings \
+                        bench/legacy/*/*.sh bench/swebench/*.sh tests/e2e/colab_container/run_e2e.sh; do
             /bin/bash -n "$script" || { echo "syntax error: $script"; exit 1; }
           done
 

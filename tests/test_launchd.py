@@ -40,7 +40,7 @@ class ServiceManagerSettingsTests(unittest.TestCase):
                 self.assertEqual(resolve_service_manager("auto", platform), expected)
         with self.assertRaisesRegex(ValueError, "win32"):
             resolve_service_manager("auto", "win32")
-        with self.assertRaisesRegex(ValueError, "auto, systemd, or launchd"):
+        with self.assertRaisesRegex(ValueError, "auto, systemd, launchd, or process"):
             resolve_service_manager("upstart", "linux")
         for platform, expected in (("darwin", "launchd"), ("linux", "systemd")):
             with self.subTest(platform=platform), patch("llms.services.sys.platform", platform):

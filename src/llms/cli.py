@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from .colab.cli import add_colab_subparser, handle_colab
 from .manager import ManagerError, ModelManager
 from .settings import Settings
 
@@ -67,6 +68,7 @@ def parser():
         "restart": "restart the configured user service",
     }.items():
         sub.add_parser(name, help=help_text)
+    ap._colab_parser = add_colab_subparser(sub)
     return ap
 
 
@@ -123,6 +125,8 @@ def main(argv=None, *, manager_factory=ModelManager):
         ap.print_help()
         return 0
     try:
+        if args.command == "colab":
+            return handle_colab(args, ap._colab_parser)
         settings = Settings.from_env(args.config_dir)
         if args.command == "init":
             server = str(Path(args.server).expanduser().absolute()) if "/" in args.server or args.server.startswith("~") else args.server

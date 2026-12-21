@@ -135,5 +135,19 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
             self.assertEqual(plan.targets[0].engine.id, "llama.cpp")
 
 
+    def test_cpu_only_host_sets_gpu_memory_mib_none(self):
+        cpu_hw = HardwareSpec(
+            name="cpu-container",
+            gpu_name="CPU / No GPU",
+            compute_capability="120",
+            vram_gib=0.0,
+            ram_gib=32.0,
+            disk_free_gib=100.0,
+        )
+        plan = plan_provision(self.catalog, [Selection(model="tiny-smoke", engine="mock")], hardware=cpu_hw)
+        self.assertTrue(plan.ok)
+        self.assertIsNone(plan.settings_dict["gpu_memory_mib"])
+
+
 if __name__ == "__main__":
     unittest.main()

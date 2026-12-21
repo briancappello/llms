@@ -1,0 +1,311 @@
+"""CLI subcommands for `llms colab` (and `bin/colab-g4`)."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shlex
+import sys
+
+from ..errors import ManagerError
+from .catalog import DEFAULT_G4_HARDWARE, HardwareSpec, load_catalog
+from .planner import (
+    DEFAULT_LOCAL_PORT,
+    DEFAULT_REMOTE_PORT,
+    DEFAULT_REMOTE_ROOT,
+    Selection,
+    parse_target_spec,
+    plan_provision,
+)
+from .provisioner import ProvisionOptions, provision, teardown
+from .transport import ColabTransport, SshTransport
+from .tunnel import list_sessions, load_session_state
+
+
+def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
+    colab = subparsers.add_parser(
+        "colab",
+        help="provision and connect to Colab G4 (or SSH/container) inference hosts",
+    )
+    sub = colab.add_subparsers(dest="colab_command")
+
+    cat = sub.add_parser("catalog", help="list supported engines, target models, and quant variants")
+    cat.add_argument("--profiles", help="path to JSON profile overlay extending the built-in catalog")
+    cat.add_argument("--json", action="store_true", help="emit raw JSON")
+
+    plan = sub.add_parser("plan", help="offline dry-run: check fit and render llms/llama-swap config")
+    _add_target_args(plan)
+    plan.add_argument("--vram-gib", type=float, default=DEFAULT_G4_HARDWARE.vram_gib)
+    plan.add_argument("--ram-gib", type=float, default=DEFAULT_G4_HARDWARE.ram_gib)
+    plan.add_argument("--disk-gib", type=float, default=DEFAULT_G4_HARDWARE.disk_free_gib)
+    plan.add_argument("--glibc", default="", help="simulate target host glibc version (e.g. 2.35 or 2.39)")
+    plan.add_argument("--cuda", default="13.0", help="simulate target host CUDA version")
+    plan.add_argument("--remote-root", default=DEFAULT_REMOTE_ROOT)
+    plan.add_argument("--remote-port", type=int, default=DEFAULT_REMOTE_PORT)
+    plan.add_argument("--show-yaml", action="store_true", help="print rendered llama-swap YAML")
+    plan.add_argument("--json", action="store_true", help="emit full JSON plan")
+
+    up = sub.add_parser("up", help="provision Colab G4 (or SSH target), install engines/models, and connect")
+    _add_target_args(up)
+    up.add_argument("-s", "--session", default="g4", help="Colab/session logical name (default: g4)")
+    up.add_argument("--gpu", default="G4", help="Colab GPU type (default: G4)")
+    up.add_argument("--ssh-target", help="use direct SSH user@host[:port] instead of Colab (for local container dev)")
+    up.add_argument("-i", "--identity", help="SSH private key path")
+    up.add_argument("--no-reuse", action="store_true", help="create a fresh Colab session instead of reusing")
+    up.add_argument("--remote-root", default=DEFAULT_REMOTE_ROOT)
+    up.add_argument("--remote-port", type=int, default=DEFAULT_REMOTE_PORT)
+    up.add_argument("--local-port", type=int, default=DEFAULT_LOCAL_PORT)
+    up.add_argument("--endpoint-name", help="provider name in endpoints.json (default: colab-<session>)")
+    up.add_argument("--tunnel", choices=("ssh", "cloudflared", "ngrok", "tailscale", "none"), default="ssh")
+    up.add_argument("--no-register-endpoint", action="store_true", help="do not modify endpoints.json")
+    up.add_argument("--artifact-dir", help="local directory of prebuilt engine tarballs to upload on match")
+    up.add_argument("--remote-cache-dir", help="remote cache directory (e.g. /content/drive/MyDrive/colab-llms-cache)")
+    up.add_argument("--artifact-url", help="base HTTP(S) URL for prebuilt engine tarballs")
+    up.add_argument("--no-build", action="store_true", help="fail instead of falling back to on-VM compilation")
+    up.add_argument("--save-artifacts", action="store_true", help="save freshly built engines back to --remote-cache-dir")
+    up.add_argument("--force", action="store_true", help="proceed even if fit checks report disk/VRAM shortfall")
+    up.add_argument("--warm", action="store_true", help="pre-warm the first model after starting llama-swap")
+    up.add_argument("--json", action="store_true", help="print resulting session state as JSON")
+
+    st = sub.add_parser("status", help="list provisioned Colab/SSH sessions and tunnel health")
+    st.add_argument("-s", "--session", help="filter to one session")
+    st.add_argument("--json", action="store_true")
+
+    logs = sub.add_parser("logs", help="fetch recent llama-swap logs from the remote instance")
+    logs.add_argument("-s", "--session", default="g4")
+    logs.add_argument("-n", "--lines", type=int, default=120)
+    logs.add_argument("--ssh-target", help="direct SSH user@host[:port] override")
+    logs.add_argument("-i", "--identity", help="SSH private key path")
+
+    down = sub.add_parser("down", help="close tunnel, unregister endpoint, and stop Colab session")
+    down.add_argument("-s", "--session", default="g4")
+    down.add_argument("--keep-remote", action="store_true", help="only close local tunnel and endpoint; keep VM running")
+    down.add_argument("--ssh-target", help="direct SSH user@host[:port] override")
+    down.add_argument("-i", "--identity", help="SSH private key path")
+    down.add_argument("--json", action="store_true")
+
+    return colab
+
+
+def _add_target_args(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument(
+        "targets",
+        nargs="+",
+        metavar="MODEL[@ENGINE][=QUANT]",
+        help="target model(s), e.g. glm-5.3-flash@basalt=gguf:ud-iq1-s or nemochonk@exl3",
+    )
+    ap.add_argument("--profiles", help="path to JSON profile overlay extending the built-in catalog")
+    ap.add_argument("--engine", help="default inference engine when omitted in target spec")
+    ap.add_argument("--quant", help="override quant id for single-target invocations")
+    ap.add_argument("--repo", help="override Hugging Face repo for single-target invocations")
+    ap.add_argument("--file", help="override specific file in HF repo for single-target invocations")
+    ap.add_argument("--revision", help="override HF revision for single-target invocations")
+    ap.add_argument("--ctx", type=int, help="override context length")
+    ap.add_argument("--extra-arg", action="append", default=[], help="extra argument appended to engine command")
+    ap.add_argument("--keep-gguf", action="store_true", help="keep source GGUF after Basalt conversion")
+
+
+def _build_selections(args) -> list[Selection]:
+    if len(args.targets) > 1 and any((args.quant, args.repo, args.file, args.revision)):
+        raise ManagerError("--quant/--repo/--file/--revision overrides apply only when one target is given")
+    selections = []
+    for raw in args.targets:
+        sel = parse_target_spec(raw)
+        selections.append(
+            Selection(
+                model=sel.model,
+                engine=sel.engine or args.engine,
+                quant=args.quant or sel.quant,
+                repo=args.repo,
+                file=args.file,
+                revision=args.revision,
+                ctx=args.ctx,
+                extra_args=tuple(args.extra_arg or ()),
+                keep_gguf_after_convert=bool(args.keep_gguf),
+            )
+        )
+    return selections
+
+
+def _resolve_config_dir(args) -> Path:
+    explicit = getattr(args, "config_dir", None) or os.environ.get("LLMS_CONFIG_DIR")
+    if explicit:
+        return Path(explicit).expanduser().absolute()
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg:
+        return Path(xdg).expanduser().absolute() / "llms"
+    return Path.home() / ".config" / "llms"
+
+
+def _make_transport(args, *, session: str, gpu: str = "G4", reuse: bool = True):
+    if getattr(args, "ssh_target", None):
+        return SshTransport.parse(args.ssh_target, identity=getattr(args, "identity", None))
+    return ColabTransport(session, gpu=gpu, identity=getattr(args, "identity", None), reuse=reuse)
+
+
+def _format_catalog(summary: dict) -> str:
+    lines = ["Engines:"]
+    for e in summary["engines"]:
+        aliases = f" (aliases: {', '.join(e['aliases'])})" if e["aliases"] else ""
+        lines.append(
+            f"  - {e['id']}{aliases}: formats={','.join(e['formats'])} min_glibc={e['min_glibc']} artifact={e['artifact_key']}"
+        )
+    lines.append("\nModels:")
+    for m in summary["models"]:
+        aliases = f" (aliases: {', '.join(m['aliases'])})" if m["aliases"] else ""
+        lines.append(f"  - {m['id']}{aliases} — {m['display']} [default: {m['default_quant']}]")
+        for v in m["variants"]:
+            lines.append(
+                f"      {v['id']:<18} engines={','.join(v['engines']):<22} "
+                f"disk={v['disk_gib']:>5.1f}G  min_vram={v['min_vram_gib']:>4.0f}G  repo={v['repo'] or '-'}"
+            )
+    return "\n".join(lines)
+
+
+def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
+    cmd = getattr(args, "colab_command", None)
+    if cmd is None:
+        colab_parser.print_help()
+        return 0
+
+    if cmd == "catalog":
+        cat = load_catalog(args.profiles)
+        summary = cat.to_summary()
+        if args.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            print(_format_catalog(summary))
+        return 0
+
+    if cmd == "plan":
+        cat = load_catalog(args.profiles)
+        selections = _build_selections(args)
+        hw = HardwareSpec(
+            name="colab-g4",
+            gpu_name=DEFAULT_G4_HARDWARE.gpu_name,
+            compute_capability=DEFAULT_G4_HARDWARE.compute_capability,
+            vram_gib=args.vram_gib,
+            ram_gib=args.ram_gib,
+            disk_free_gib=args.disk_gib,
+            glibc_version=args.glibc,
+            cuda_version=args.cuda,
+        )
+        plan = plan_provision(
+            cat,
+            selections,
+            hardware=hw,
+            remote_root=args.remote_root,
+            remote_port=args.remote_port,
+            default_engine=args.engine,
+        )
+        if args.json:
+            payload = plan.to_dict()
+            if args.show_yaml:
+                payload["rendered_swap_yaml"] = plan.rendered_swap_yaml
+            print(json.dumps(payload, indent=2))
+        else:
+            print(
+                f"Hardware: {hw.gpu_name} ({hw.vram_gib:.0f}G VRAM, {hw.ram_gib:.0f}G RAM, "
+                f"{hw.disk_free_gib:.0f}G free disk, sm_{hw.compute_capability})"
+            )
+            for t in plan.targets:
+                conv = " + convert->.basalt" if t.needs_basalt_convert else ""
+                print(
+                    f"  - {t.entry_name}: {t.profile.id} @ {t.engine.id} ({t.variant.id}{conv}) "
+                    f"ctx={t.ctx} disk~{t.fit.required_disk_gib:.1f}G fit={t.fit.status}"
+                )
+            for w in plan.warnings:
+                print(f"warning: {w}", file=sys.stderr)
+            for e in plan.errors:
+                print(f"error: {e}", file=sys.stderr)
+            if args.show_yaml:
+                print("\n--- rendered llama-swap.yaml ---")
+                print(plan.rendered_swap_yaml.rstrip())
+        return 0 if plan.ok else 1
+
+    config_dir = _resolve_config_dir(args)
+
+    if cmd == "up":
+        cat = load_catalog(args.profiles)
+        selections = _build_selections(args)
+        transport = _make_transport(args, session=args.session, gpu=args.gpu, reuse=not args.no_reuse)
+        opts = ProvisionOptions(
+            session=args.session,
+            endpoint_name=args.endpoint_name,
+            remote_root=args.remote_root,
+            remote_port=args.remote_port,
+            local_port=args.local_port,
+            tunnel_mode=args.tunnel,
+            artifact_dir=Path(args.artifact_dir) if args.artifact_dir else None,
+            remote_cache_dir=args.remote_cache_dir,
+            artifact_url=args.artifact_url,
+            no_build=args.no_build,
+            save_artifacts=args.save_artifacts,
+            force=args.force,
+            warm=args.warm,
+            register_endpoint=not args.no_register_endpoint,
+            config_dir=config_dir,
+            hf_token=os.environ.get("HF_TOKEN"),
+        )
+        logger = (lambda msg: print(msg, file=sys.stderr)) if args.json else print
+        state = provision(cat, selections, transport, opts, default_engine=args.engine, log=logger)
+        if args.json:
+            print(json.dumps(state, indent=2))
+        else:
+            print(f"\nReady: {state['base_url']} (endpoint: {state['endpoint_name']})")
+            print(f"Models: {', '.join(state['discovered_models'] or state['models'])}")
+            if state.get("api_key_file"):
+                print(f"API key file: {state['api_key_file']}")
+        return 0
+
+    if cmd == "status":
+        rows = list_sessions(config_dir)
+        if args.session:
+            rows = [r for r in rows if r.get("session") == args.session]
+        if args.json:
+            print(json.dumps({"sessions": rows}, indent=2))
+        elif not rows:
+            print("no active colab sessions recorded")
+        else:
+            for r in rows:
+                alive = "up" if r.get("tunnel_alive") else "down"
+                print(
+                    f"{r.get('session')}: {r.get('base_url')} mode={r.get('tunnel_mode')} "
+                    f"tunnel={alive} models={','.join(r.get('models', []))}"
+                )
+        return 0
+
+    if cmd == "logs":
+        state = load_session_state(config_dir, args.session) or {}
+        remote_root = state.get("remote_root") or DEFAULT_REMOTE_ROOT
+        transport = _make_transport(args, session=args.session, reuse=True)
+        res = transport.exec(
+            f"tail -n {int(args.lines)} {shlex.quote(f'{remote_root}/config/llms/logs/llama-swap.log')} 2>/dev/null || "
+            f"echo 'no llama-swap log found'",
+            timeout=30,
+        )
+        print(res.stdout, end="")
+        return 0
+
+    if cmd == "down":
+        state = load_session_state(config_dir, args.session) or {}
+        transport = None
+        if not args.keep_remote:
+            if args.ssh_target:
+                transport = SshTransport.parse(args.ssh_target, identity=args.identity)
+            elif state.get("transport") != "ssh":
+                transport = ColabTransport(args.session, identity=args.identity, reuse=True)
+        result = teardown(
+            args.session,
+            transport,
+            config_dir=config_dir,
+            stop_remote=not args.keep_remote,
+            log=(lambda msg: print(msg, file=sys.stderr)) if args.json else print,
+        )
+        if args.json:
+            print(json.dumps(result, indent=2))
+        else:
+            print(f"stopped session {args.session} (removed_endpoint={result['removed_endpoint']})")
+        return 0
+
+    raise ManagerError(f"unknown colab command: {cmd!r}")

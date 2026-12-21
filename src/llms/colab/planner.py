@@ -417,7 +417,7 @@ def plan_provision(
         "unit": "llama-swap.service",
         "service_manager": "process",
         "preload": False,
-        "gpu_memory_mib": int(hardware.vram_gib * 1024),
+        "gpu_memory_mib": int(hardware.vram_gib * 1024) if hardware.vram_gib > 0 else None,
         "hf_cache": f"{remote_root}/cache/huggingface/hub",
         "output": f"{config_dir}/llama-swap.yaml",
         "engines": engines_dict,

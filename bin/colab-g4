@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Thin CLI entrypoint for dynamic Colab G4 provisioning via `llms colab`.
+# Portable to /bin/bash 3.2.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+
+if command -v uv >/dev/null 2>&1 && [[ -f "$REPO_DIR/pyproject.toml" ]]; then
+    exec uv run --directory "$REPO_DIR" --extra gguf llms colab "$@"
+fi
+
+if command -v llms >/dev/null 2>&1; then
+    exec llms colab "$@"
+fi
+
+echo "error: neither uv (with $REPO_DIR) nor llms on PATH was found" >&2
+exit 1

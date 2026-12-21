@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Locally cross-compile prebuilt sm_120 engine artifacts inside a container
+# matching Colab's Ubuntu + CUDA toolchain (no Blackwell GPU required).
+#
+# Usage:
+#   build-colab-artifact <llama.cpp|basalt|strata> [options]
+#
+# Options:
+#   --arch CC            CUDA compute capability (default: 120 for Colab G4)
+#   --base-image IMAGE   CUDA devel container image
+#                        (default: nvidia/cuda:13.0.1-devel-ubuntu24.04)
+#   --basalt-models LIST Comma-separated Basalt model ids (default: deepseek41,glm5next)
+#   --out-dir DIR        Output directory for tarballs (default: dist/colab-artifacts)
+#   --runtime BIN        Container runtime: auto, podman, docker (default: auto)
+#   --print-plan         Print the resolved build plan and exit 0 (offline/CI-safe)
+#   --dry-run            Alias for --print-plan
+#
+# Portable to macOS /bin/bash 3.2.
+set -euo pipefail
+
+die() { echo "error: $*" >&2; exit 1; }
+
+[[ $# -ge 1 ]] || die "usage: build-colab-artifact <llama.cpp|basalt|strata> [options]"
+ENGINE="$1"; shift
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+
+ARCH="120"
+BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
+BASALT_MODELS="deepseek41,glm5next"
+OUT_DIR="$REPO_DIR/dist/colab-artifacts"
+RUNTIME="auto"
+PRINT_PLAN=0
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --arch)          ARCH="${2:?}"; shift 2 ;;
+        --base-image)    BASE_IMAGE="${2:?}"; shift 2 ;;
+        --basalt-models) BASALT_MODELS="${2:?}"; shift 2 ;;
+        --out-dir)       OUT_DIR="${2:?}"; shift 2 ;;
+        --runtime)       RUNTIME="${2:?}"; shift 2 ;;
+        --print-plan|--dry-run) PRINT_PLAN=1; shift ;;
+        *)               die "unknown option: $1" ;;
+    esac
+done
+
+case "$ENGINE" in
+    llama.cpp) ARTIFACT_KEY="llama.cpp-cuda-sm${ARCH}" ;;
+    basalt)    ARTIFACT_KEY="basalt-sm${ARCH}" ;;
+    strata)    ARTIFACT_KEY="strata-cuda-sm${ARCH}" ;;
+    *)         die "unsupported engine '$ENGINE' (supported: llama.cpp, basalt, strata)" ;;
+esac
+
+if [[ "$RUNTIME" == "auto" ]]; then
+    if command -v podman >/dev/null 2>&1; then
+        RUNTIME="podman"
+    elif command -v docker >/dev/null 2>&1; then
+        RUNTIME="docker"
+    else
+        RUNTIME="none"
+    fi
+fi
+
+if [[ "$PRINT_PLAN" -eq 1 ]]; then
+    printf 'engine=%s\n' "$ENGINE"
+    printf 'arch=%s\n' "$ARCH"
+    printf 'artifact_key=%s\n' "$ARTIFACT_KEY"
+    printf 'base_image=%s\n' "$BASE_IMAGE"
+    printf 'basalt_models=%s\n' "$BASALT_MODELS"
+    printf 'out_dir=%s\n' "$OUT_DIR"
+    printf 'runtime=%s\n' "$RUNTIME"
+    exit 0
+fi
+
+[[ "$RUNTIME" != "none" ]] || die "neither podman nor docker found on PATH"
+mkdir -p "$OUT_DIR"
+
+BUILD_SCRIPT='
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends git cmake ninja-build curl ca-certificates build-essential libcurl4-openssl-dev python3 python3-venv >/dev/null
+GLIBC_VER="$(ldd --version | head -n1 | grep -oE "[0-9]+\.[0-9]+$" || echo 0.0)"
+OUT_FILE="/out/${ARTIFACT_KEY}-glibc${GLIBC_VER}.tar.gz"
+STAGE="/tmp/stage"
+rm -rf "$STAGE" && mkdir -p "$STAGE"
+
+case "$ENGINE" in
+    llama.cpp)
+        LLMS_OPT_DIR=/tmp/opt LLMS_SRC_DIR=/tmp/src/llama.cpp /repo/bin/build-engine colab-cuda cuda --arch "$ARCH"
+        cp -a /tmp/opt/llama.cpp-colab-cuda/. "$STAGE/"
+        ;;
+    basalt)
+        git clone --depth 1 https://github.com/jesdga95/basalt /tmp/src/basalt
+        cmake -S /tmp/src/basalt -B /tmp/src/basalt/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBASALT_MODELS="$BASALT_MODELS"
+        cmake --build /tmp/src/basalt/build -j"$(nproc)"
+        cp -a /tmp/src/basalt/bin /tmp/src/basalt/serve /tmp/src/basalt/tools /tmp/src/basalt/data /tmp/src/basalt/requirements.txt "$STAGE/"
+        ;;
+    strata)
+        git clone --depth 1 https://github.com/Niko1221/Strata /tmp/src/strata
+        cmake -S /tmp/src/strata/engine -B /tmp/src/strata/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="$ARCH"
+        cmake --build /tmp/src/strata/build --target strata -j"$(nproc)"
+        cp -a /tmp/src/strata/. "$STAGE/"
+        ;;
+esac
+
+tar -czf "${OUT_FILE}.tmp" -C "$STAGE" .
+mv -f "${OUT_FILE}.tmp" "$OUT_FILE"
+echo "wrote $OUT_FILE"
+'
+
+exec "$RUNTIME" run --rm \
+    -e "ENGINE=$ENGINE" \
+    -e "ARCH=$ARCH" \
+    -e "ARTIFACT_KEY=$ARTIFACT_KEY" \
+    -e "BASALT_MODELS=$BASALT_MODELS" \
+    -v "$REPO_DIR:/repo:ro" \
+    -v "$OUT_DIR:/out" \
+    "$BASE_IMAGE" \
+    bash -c "$BUILD_SCRIPT"
