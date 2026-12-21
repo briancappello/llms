@@ -1,0 +1,370 @@
+"""Hybrid engine installers (cached artifact -> upstream release -> source build) and model fetchers."""
+
+from pathlib import Path
+import shlex
+
+from ..errors import ManagerError
+from .catalog import EngineSpec, HardwareSpec
+from .planner import ResolvedTarget
+
+
+def artifact_filename(engine: EngineSpec, glibc_version: str = "") -> str:
+    tag = f"-glibc{glibc_version}" if glibc_version else ""
+    return f"{engine.artifact_key}{tag}.tar.gz"
+
+
+def mock_server_script() -> str:
+    return """#!/usr/bin/env python3
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import time
+
+
+def make_handler(model_id):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            return
+
+        def _send(self, code, payload):
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/health":
+                self._send(200, {"status": "ok"})
+            elif self.path == "/v1/models":
+                self._send(200, {"object": "list", "data": [{"id": model_id, "object": "model"}]})
+            else:
+                self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length else b"{}"
+            req = json.loads(raw.decode("utf-8") or "{}")
+            if self.path == "/v1/chat/completions":
+                messages = req.get("messages") or []
+                last = messages[-1].get("content", "") if messages else ""
+                reply = f"mock-ok:{model_id}:{last}"
+                self._send(200, {
+                    "id": f"chatcmpl-mock-{int(time.time())}",
+                    "object": "chat.completion",
+                    "created": int(time.time()),
+                    "model": req.get("model", model_id),
+                    "choices": [{
+                        "index": 0,
+                        "message": {"role": "assistant", "content": reply},
+                        "finish_reason": "stop",
+                    }],
+                    "usage": {"prompt_tokens": 4, "completion_tokens": 4, "total_tokens": 8},
+                })
+            else:
+                self._send(404, {"error": "not found"})
+    return Handler
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--model-id", default="tiny-smoke")
+    args, _ = ap.parse_known_args()
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(args.model_id))
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
+"""
+
+
+def _cache_restore_snippet(
+    engine: EngineSpec,
+    remote_root: str,
+    target_dir: str,
+    glibc_version: str,
+    remote_cache_dir: str | None,
+    artifact_url: str | None,
+) -> str:
+    names = [artifact_filename(engine, glibc_version), artifact_filename(engine, "")]
+    quoted_names = " ".join(shlex.quote(n) for n in dict.fromkeys(names))
+    lines = [
+        f"TARGET_DIR={shlex.quote(target_dir)}",
+        "CACHE_HIT=0",
+        f"if [[ -x {shlex.quote(f'{remote_root}/{engine.server_relpath}')} ]]; then",
+        "    echo '[engine] already installed, reusing existing prefix'",
+        "    CACHE_HIT=1",
+        "fi",
+    ]
+    if remote_cache_dir:
+        lines += [
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    for fname in {quoted_names}; do",
+            f"        cand={shlex.quote(remote_cache_dir)}/\"$fname\"",
+            "        if [[ -f \"$cand\" ]]; then",
+            "            echo \"[engine] restoring cached artifact $cand\"",
+            "            mkdir -p \"$TARGET_DIR\"",
+            "            tar -xzf \"$cand\" -C \"$TARGET_DIR\"",
+            "            CACHE_HIT=1",
+            "            break",
+            "        fi",
+            "    done",
+            "fi",
+        ]
+    if artifact_url:
+        base = artifact_url.rstrip("/")
+        lines += [
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    for fname in {quoted_names}; do",
+            f"        url={shlex.quote(base)}/\"$fname\"",
+            "        if curl -fsSL --head \"$url\" >/dev/null 2>&1; then",
+            "            echo \"[engine] downloading prebuilt artifact $url\"",
+            "            mkdir -p \"$TARGET_DIR\"",
+            "            curl -fsSL \"$url\" | tar -xz -C \"$TARGET_DIR\"",
+            "            CACHE_HIT=1",
+            "            break",
+            "        fi",
+            "    done",
+            "fi",
+        ]
+    return "\n".join(lines)
+
+
+def _cache_save_snippet(engine: EngineSpec, target_dir: str, glibc_version: str,
+                        remote_cache_dir: str | None, save_artifacts: bool) -> str:
+    if not (save_artifacts and remote_cache_dir):
+        return ""
+    dest = f"{remote_cache_dir.rstrip('/')}/{artifact_filename(engine, glibc_version)}"
+    return "\n".join([
+        "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+        f"    mkdir -p {shlex.quote(remote_cache_dir)}",
+        f"    echo '[engine] saving built artifact to {dest}'",
+        f"    tar -czf {shlex.quote(dest)}.tmp -C {shlex.quote(target_dir)} . && mv -f {shlex.quote(dest)}.tmp {shlex.quote(dest)}",
+        "fi",
+    ])
+
+
+def engine_install_script(
+    engine: EngineSpec,
+    *,
+    remote_root: str,
+    hardware: HardwareSpec,
+    basalt_models: tuple[str, ...] = (),
+    remote_cache_dir: str | None = None,
+    artifact_url: str | None = None,
+    no_build: bool = False,
+    save_artifacts: bool = False,
+) -> str:
+    """Return a bash script that installs the requested engine via cache or source build."""
+    target_dir = f"{remote_root}/engines/{engine.id}"
+    cc = hardware.compute_capability or "120"
+    glibc = hardware.glibc_version or ""
+
+    if engine.id == "mock":
+        return "\n".join([
+            f"mkdir -p {shlex.quote(target_dir)}",
+            f"cat <<'EOF' > {shlex.quote(f'{target_dir}/run-mock.sh')}",
+            mock_server_script().rstrip(),
+            "EOF",
+            f"chmod +x {shlex.quote(f'{target_dir}/run-mock.sh')}",
+        ])
+
+    restore = _cache_restore_snippet(engine, remote_root, target_dir, glibc, remote_cache_dir, artifact_url)
+    save = _cache_save_snippet(engine, target_dir, glibc, remote_cache_dir, save_artifacts)
+    no_build_guard = (
+        f"if [[ \"$CACHE_HIT\" -eq 0 ]]; then echo 'error: no cached artifact for {engine.id} and --no-build set' >&2; exit 1; fi"
+        if no_build
+        else ""
+    )
+
+    if engine.id == "llama.cpp":
+        build_block = "\n".join([
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    LLMS_OPT_DIR={shlex.quote(f'{remote_root}/opt')} LLMS_SRC_DIR={shlex.quote(f'{remote_root}/src/llama.cpp')} "
+            f"{shlex.quote(f'{remote_root}/llms-src/bin/build-engine')} colab-cuda cuda --arch {shlex.quote(cc)}",
+            f"    rm -rf {shlex.quote(target_dir)} && mkdir -p {shlex.quote(f'{remote_root}/engines')}",
+            f"    ln -sfn {shlex.quote(f'{remote_root}/opt/llama.cpp-colab-cuda')} {shlex.quote(target_dir)}",
+            "fi",
+        ])
+    elif engine.id == "exllamav3":
+        cuda_tag = "cu130" if (hardware.cuda_version or "").startswith("13") else "cu128"
+        build_block = "\n".join([
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    mkdir -p {shlex.quote(target_dir)}",
+            f"    if [[ ! -d {shlex.quote(f'{target_dir}/tabbyAPI/.git')} ]]; then",
+            f"        git clone --depth 1 {shlex.quote(engine.repo)} {shlex.quote(f'{target_dir}/tabbyAPI')}",
+            "    fi",
+            f"    uv venv --python 3.12 {shlex.quote(f'{target_dir}/.venv')}",
+            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} torch --index-url https://download.pytorch.org/whl/{cuda_tag}",
+            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} -r {shlex.quote(f'{target_dir}/tabbyAPI/requirements.txt')}",
+            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} exllamav3 || (",
+            f"        git clone --depth 1 https://github.com/turboderp-org/exllamav3 {shlex.quote(f'{remote_root}/src/exllamav3')} && "
+            f"        TORCH_CUDA_ARCH_LIST={shlex.quote(f'{int(cc)//10}.{int(cc)%10}')} uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} --no-build-isolation {shlex.quote(f'{remote_root}/src/exllamav3')}",
+            "    )",
+            "fi",
+            f"cat <<'EOF' > {shlex.quote(f'{target_dir}/run-tabby.sh')}",
+            "#!/usr/bin/env bash",
+            "set -euo pipefail",
+            f"DIR={shlex.quote(target_dir)}",
+            "CONFIG=''; HOST='127.0.0.1'; PORT='5000'",
+            "while [[ $# -gt 0 ]]; do",
+            "  case \"$1\" in",
+            "    --config) CONFIG=\"$2\"; shift 2 ;;",
+            "    --host) HOST=\"$2\"; shift 2 ;;",
+            "    --port) PORT=\"$2\"; shift 2 ;;",
+            "    *) shift ;;",
+            "  esac",
+            "done",
+            "cd \"$DIR/tabbyAPI\"",
+            "exec \"$DIR/.venv/bin/python\" main.py --config \"$CONFIG\" --host \"$HOST\" --port \"$PORT\"",
+            "EOF",
+            f"chmod +x {shlex.quote(f'{target_dir}/run-tabby.sh')}",
+        ])
+    elif engine.id == "basalt":
+        models_arg = ",".join(sorted(set(m for m in basalt_models if m))) or "all"
+        build_block = "\n".join([
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    mkdir -p {shlex.quote(target_dir)}",
+            "    GLIBC_VER=$(ldd --version 2>/dev/null | head -n1 | grep -oE '[0-9]+\\.[0-9]+$' || echo 0.0)",
+            "    USE_PREBUILT=$(python3 -c \"import sys; v=tuple(int(x) for x in sys.argv[1].split('.')); print(1 if v >= (2,38) else 0)\" \"$GLIBC_VER\")",
+            "    if [[ \"$USE_PREBUILT\" -eq 1 ]]; then",
+            "        REL_URL=$(curl -fsSL https://api.github.com/repos/jesdga95/basalt/releases/latest | python3 -c \"import json,sys; d=json.load(sys.stdin); print(next((a['browser_download_url'] for a in d.get('assets',[]) if 'linux-x64.tar.gz' in a['name']), ''))\")",
+            "        if [[ -n \"$REL_URL\" ]]; then",
+            "            echo \"[basalt] downloading prebuilt release $REL_URL\"",
+            f"            curl -fsSL \"$REL_URL\" | tar -xz --strip-components=1 -C {shlex.quote(target_dir)}",
+            "        fi",
+            "    fi",
+            f"    if [[ ! -x {shlex.quote(f'{target_dir}/bin/basalt')} ]]; then",
+            f"        echo '[basalt] building from source with -DBASALT_MODELS={models_arg}'",
+            f"        if [[ ! -d {shlex.quote(f'{remote_root}/src/basalt/.git')} ]]; then",
+            f"            git clone --depth 1 {shlex.quote(engine.repo)} {shlex.quote(f'{remote_root}/src/basalt')}",
+            "        fi",
+            f"        cmake -S {shlex.quote(f'{remote_root}/src/basalt')} -B {shlex.quote(f'{remote_root}/src/basalt/build')} -G Ninja -DCMAKE_BUILD_TYPE=Release -DBASALT_MODELS={shlex.quote(models_arg)}",
+            f"        cmake --build {shlex.quote(f'{remote_root}/src/basalt/build')} -j\"$(nproc)\"",
+            f"        cp -a {shlex.quote(f'{remote_root}/src/basalt')}/{{bin,serve,tools,data,requirements.txt}} {shlex.quote(target_dir)}/",
+            "    fi",
+            f"    if [[ ! -d {shlex.quote(f'{target_dir}/.venv')} ]]; then",
+            f"        uv venv --python 3.12 {shlex.quote(f'{target_dir}/.venv')}",
+            f"        uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} -r {shlex.quote(f'{target_dir}/requirements.txt')}",
+            "    fi",
+            "fi",
+            f"cat <<'EOF' > {shlex.quote(f'{target_dir}/run-basalt.sh')}",
+            "#!/usr/bin/env bash",
+            "set -euo pipefail",
+            f"DIR={shlex.quote(target_dir)}",
+            "cd \"$DIR\"",
+            "exec \"$DIR/bin/basalt\" serve \"$@\"",
+            "EOF",
+            f"chmod +x {shlex.quote(f'{target_dir}/run-basalt.sh')}",
+        ])
+    elif engine.id == "strata":
+        build_block = "\n".join([
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    if [[ ! -d {shlex.quote(f'{target_dir}/.git')} ]]; then",
+            f"        git clone --depth 1 {shlex.quote(engine.repo)} {shlex.quote(target_dir)}",
+            "    fi",
+            f"    cmake -S {shlex.quote(f'{target_dir}/engine')} -B {shlex.quote(f'{target_dir}/build')} -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={shlex.quote(cc)}",
+            f"    cmake --build {shlex.quote(f'{target_dir}/build')} --target strata -j\"$(nproc)\"",
+            f"    if [[ ! -d {shlex.quote(f'{target_dir}/.venv')} ]]; then",
+            f"        uv venv --python 3.12 {shlex.quote(f'{target_dir}/.venv')}",
+            f"        if [[ -f {shlex.quote(f'{target_dir}/requirements.txt')} ]]; then",
+            f"            uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} -r {shlex.quote(f'{target_dir}/requirements.txt')}",
+            "        fi",
+            "    fi",
+            "fi",
+            f"cat <<'EOF' > {shlex.quote(f'{target_dir}/run-strata.sh')}",
+            "#!/usr/bin/env bash",
+            "set -euo pipefail",
+            f"DIR={shlex.quote(target_dir)}",
+            "cd \"$DIR\"",
+            "exec \"$DIR/.venv/bin/python\" -m serve.server --engine strata \"$@\"",
+            "EOF",
+            f"chmod +x {shlex.quote(f'{target_dir}/run-strata.sh')}",
+        ])
+    else:
+        raise ManagerError(f"no installer recipe defined for engine {engine.id!r}")
+
+    parts = [restore, no_build_guard, build_block, save]
+    return "\n".join(p for p in parts if p)
+
+
+def model_prepare_script(target: ResolvedTarget, *, remote_root: str) -> str:
+    """Return a bash script that acquires (and if needed converts) the target's weights."""
+    models_dir = f"{remote_root}/models/{target.entry_name}"
+    if target.engine.id == "mock":
+        return "\n".join([
+            f"mkdir -p {shlex.quote(models_dir)}",
+            f"printf '{{\"model\": \"%s\"}}\\n' {shlex.quote(target.entry_name)} > {shlex.quote(f'{models_dir}/mock.json')}",
+        ])
+
+    repo = shlex.quote(target.variant.repo)
+    rev = shlex.quote(target.variant.revision or "main")
+    py = shlex.quote(f"{remote_root}/.venv/bin/python")
+    lines = [
+        f"mkdir -p {shlex.quote(models_dir)}",
+        "export HF_HUB_ENABLE_HF_TRANSFER=1",
+    ]
+    if target.variant.format == "exl3":
+        lines += [
+            f"{py} - <<'PY'",
+            "from huggingface_hub import snapshot_download",
+            f"snapshot_download(repo_id={target.variant.repo!r}, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r})",
+            "PY",
+        ]
+    elif target.variant.format == "gguf":
+        quant_filter = target.variant.file or target.variant.quant
+        dest_gguf = f"{models_dir}/{target.variant.file or target.entry_name + '.gguf'}"
+        lines += [
+            f"{py} - <<'PY'",
+            "from pathlib import Path",
+            "from huggingface_hub import HfApi, hf_hub_download",
+            "from llms.manager import resolve_source",
+            "api = HfApi()",
+            f"files = api.list_repo_files({target.variant.repo!r}, revision={target.variant.revision or 'main'!r})",
+            f"plan = resolve_source({target.variant.repo!r}, files, quant={quant_filter!r}, file={target.variant.file!r}, no_mmproj=True)",
+            "first = None",
+            "for name in plan['files']:",
+            f"    local = hf_hub_download({target.variant.repo!r}, filename=name, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r})",
+            "    if name == plan['model_file']:",
+            "        first = Path(local)",
+            f"link = Path({dest_gguf!r})",
+            "if first and first.resolve() != link.resolve():",
+            "    if link.exists() or link.is_symlink(): link.unlink()",
+            "    link.symlink_to(first)",
+            "PY",
+        ]
+        if target.needs_basalt_convert:
+            basalt_out = f"{models_dir}/{target.entry_name}.basalt"
+            lines += [
+                f"if [[ ! -f {shlex.quote(basalt_out)} ]]; then",
+                f"    {shlex.quote(f'{remote_root}/engines/basalt/.venv/bin/python')} "
+                f"{shlex.quote(f'{remote_root}/engines/basalt/tools/convert/convert.py')} "
+                f"--gguf {shlex.quote(dest_gguf)} --out {shlex.quote(basalt_out)}",
+            ]
+            if not target.keep_gguf_after_convert:
+                lines.append(f"    find {shlex.quote(models_dir)} -name '*.gguf' -delete")
+            lines.append("fi")
+    elif target.variant.format == "basalt":
+        basalt_out = f"{models_dir}/{target.entry_name}.basalt"
+        lines += [
+            f"{py} - <<'PY'",
+            "from pathlib import Path",
+            "from huggingface_hub import HfApi, hf_hub_download",
+            "api = HfApi()",
+            f"files = [f for f in api.list_repo_files({target.variant.repo!r}, revision={target.variant.revision or 'main'!r}) if f.endswith('.basalt')]",
+            f"want = {target.variant.file!r} or next((f for f in files if {target.variant.quant!r}.lower() in f.lower()), files[0])",
+            f"local = Path(hf_hub_download({target.variant.repo!r}, filename=want, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r}))",
+            f"link = Path({basalt_out!r})",
+            "if local.resolve() != link.resolve():",
+            "    if link.exists() or link.is_symlink(): link.unlink()",
+            "    link.symlink_to(local)",
+            "PY",
+        ]
+    else:
+        raise ManagerError(f"unsupported model format {target.variant.format!r} for {repo}@{rev}")
+
+    return "\n".join(lines)
