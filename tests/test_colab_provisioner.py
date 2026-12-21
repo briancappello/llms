@@ -42,7 +42,7 @@ class FakeTransport(Transport):
     def stop_instance(self):
         self.stopped = True
 
-    def exec(self, script, *, env=None, check=True, timeout=None):
+    def exec(self, script, *, env=None, check=True, timeout=None, stream=False):
         self.scripts.append((script, env))
         if "nvidia-smi" in script and "MemTotal:" in script:
             return CommandResult(0, json.dumps(self.probe_json) + "\n", "")

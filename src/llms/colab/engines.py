@@ -335,8 +335,26 @@ def model_prepare_script(target: ResolvedTarget, *, remote_root: str) -> str:
     if target.variant.format == "exl3":
         lines += [
             f"{py} - <<'PY'",
+            "import os, threading, time",
+            "from pathlib import Path",
             "from huggingface_hub import snapshot_download",
-            f"snapshot_download(repo_id={target.variant.repo!r}, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r})",
+            f"root = Path({models_dir!r})",
+            "stop = threading.Event()",
+            "def monitor():",
+            "    prev_b, prev_t = 0, time.monotonic()",
+            "    while not stop.wait(10.0):",
+            "        cur_b = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())",
+            "        now = time.monotonic()",
+            "        rate = (cur_b - prev_b) / max(0.1, now - prev_t) / (1024**2)",
+            "        print(f'[pull] {cur_b / (1024**3):.2f} GiB on disk ({rate:.1f} MiB/s)', flush=True)",
+            "        prev_b, prev_t = cur_b, now",
+            "t = threading.Thread(target=monitor, daemon=True); t.start()",
+            "try:",
+            f"    snapshot_download(repo_id={target.variant.repo!r}, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r})",
+            "finally:",
+            "    stop.set()",
+            "total = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())",
+            "print(f'[pull] complete: {total / (1024**3):.2f} GiB', flush=True)",
             "PY",
         ]
     elif target.variant.format == "gguf":

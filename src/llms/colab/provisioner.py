@@ -384,13 +384,18 @@ def provision(
             exec_env = {"GDRIVE_ACCESS_TOKEN": gdrive_token}
             if options.gdrive_quota_project:
                 exec_env["GDRIVE_QUOTA_PROJECT"] = options.gdrive_quota_project
-        transport.exec(script, env=exec_env, timeout=3600)
+        transport.exec(script, env=exec_env, timeout=3600, stream=True)
 
     log("[5/6] preparing model weights and rendering llms configuration")
     hf_env = {"HF_TOKEN": options.hf_token} if options.hf_token else None
     for target in plan.targets:
         log(f"      model: {target.entry_name} ({target.variant.id} on {target.engine.id})")
-        transport.exec(model_prepare_script(target, remote_root=options.remote_root), env=hf_env, timeout=7200)
+        transport.exec(
+            model_prepare_script(target, remote_root=options.remote_root),
+            env=hf_env,
+            timeout=7200,
+            stream=True,
+        )
 
     config_root = f"{options.remote_root}/config/llms"
     transport.upload_bytes(

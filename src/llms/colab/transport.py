@@ -60,7 +60,7 @@ class Transport:
         raise NotImplementedError
 
     def exec(self, script: str, *, env: dict[str, str] | None = None,
-             check: bool = True, timeout: int | None = None) -> CommandResult:
+             check: bool = True, timeout: int | None = None, stream: bool = False) -> CommandResult:
         raise NotImplementedError
 
     def upload_bytes(self, data: bytes, remote_path: str, *, mode: int = 0o644) -> None:
@@ -111,16 +111,46 @@ class SshTransport(Transport):
         # External SSH hosts / containers are managed by the caller unless torn down explicitly.
         return None
 
+    def _run_ssh_script(self, cmd: list[str], payload: str, *, check: bool,
+                        timeout: int | None, stream: bool, env: dict[str, str] | None,
+                        label: str) -> CommandResult:
+        if not stream:
+            proc = self.runner(cmd, input=payload, capture_output=True, text=True, timeout=timeout, env=env)
+            res = CommandResult(proc.returncode, proc.stdout or "", proc.stderr or "")
+            if check and res.returncode != 0:
+                detail = (res.stderr or res.stdout).strip()
+                raise ManagerError(f"{label} failed (exit {res.returncode}): {detail}")
+            return res
+        proc = self.popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        assert proc.stdin is not None and proc.stdout is not None
+        proc.stdin.write(payload)
+        proc.stdin.close()
+        captured: list[str] = []
+        for line in proc.stdout:
+            captured.append(line)
+            print(f"      {line}", end="", flush=True)
+        rc = proc.wait(timeout=timeout)
+        out = "".join(captured)
+        res = CommandResult(rc, out, "")
+        if check and rc != 0:
+            raise ManagerError(f"{label} failed (exit {rc}): {out.strip()[-1000:]}")
+        return res
+
     def exec(self, script: str, *, env: dict[str, str] | None = None,
-             check: bool = True, timeout: int | None = None) -> CommandResult:
+             check: bool = True, timeout: int | None = None, stream: bool = False) -> CommandResult:
         payload = "set -euo pipefail\n" + _env_prefix(env) + script + "\n"
         cmd = [*self._base_ssh(), self.target, "bash", "-s"]
-        proc = self.runner(cmd, input=payload, capture_output=True, text=True, timeout=timeout)
-        res = CommandResult(proc.returncode, proc.stdout or "", proc.stderr or "")
-        if check and res.returncode != 0:
-            detail = (res.stderr or res.stdout).strip()
-            raise ManagerError(f"remote SSH command failed (exit {res.returncode}): {detail}")
-        return res
+        return self._run_ssh_script(
+            cmd, payload, check=check, timeout=timeout, stream=stream, env=None, label="remote SSH command"
+        )
 
     def upload_bytes(self, data: bytes, remote_path: str, *, mode: int = 0o644) -> None:
         parent = shlex.quote(str(Path(remote_path).parent))
@@ -216,16 +246,40 @@ class ColabTransport(Transport):
             raise ManagerError(f"failed to stop Colab session {self.session!r}: {detail}")
 
     def exec(self, script: str, *, env: dict[str, str] | None = None,
-             check: bool = True, timeout: int | None = None) -> CommandResult:
+             check: bool = True, timeout: int | None = None, stream: bool = False) -> CommandResult:
         payload = "set -euo pipefail\n" + _env_prefix(env) + script + "\n"
         cmd = [*self._base_ssh(), "root@colab", "bash", "-s"]
-        proc = self.runner(
-            cmd, input=payload, capture_output=True, text=True, timeout=timeout, env=self._clean_env()
+        clean_env = self._clean_env()
+        if not stream:
+            proc = self.runner(
+                cmd, input=payload, capture_output=True, text=True, timeout=timeout, env=clean_env
+            )
+            res = CommandResult(proc.returncode, proc.stdout or "", proc.stderr or "")
+            if check and res.returncode != 0:
+                detail = (res.stderr or res.stdout).strip()
+                raise ManagerError(f"Colab remote command failed (exit {res.returncode}): {detail}")
+            return res
+        proc = self.popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            env=clean_env,
         )
-        res = CommandResult(proc.returncode, proc.stdout or "", proc.stderr or "")
-        if check and res.returncode != 0:
-            detail = (res.stderr or res.stdout).strip()
-            raise ManagerError(f"Colab remote command failed (exit {res.returncode}): {detail}")
+        assert proc.stdin is not None and proc.stdout is not None
+        proc.stdin.write(payload)
+        proc.stdin.close()
+        captured: list[str] = []
+        for line in proc.stdout:
+            captured.append(line)
+            print(f"      {line}", end="", flush=True)
+        rc = proc.wait(timeout=timeout)
+        out = "".join(captured)
+        res = CommandResult(rc, out, "")
+        if check and rc != 0:
+            raise ManagerError(f"Colab remote command failed (exit {rc}): {out.strip()[-1000:]}")
         return res
 
     def upload_bytes(self, data: bytes, remote_path: str, *, mode: int = 0o644) -> None:
