@@ -10,12 +10,16 @@ import sys
 from ..errors import ManagerError
 from .catalog import DEFAULT_G4_HARDWARE, HardwareSpec, load_catalog
 from .planner import (
+    DEFAULT_KV_MODE,
     DEFAULT_LOCAL_PORT,
+    DEFAULT_PARALLEL,
     DEFAULT_REMOTE_PORT,
     DEFAULT_REMOTE_ROOT,
     Selection,
+    parse_ctx_tokens,
     parse_target_spec,
     plan_provision,
+    render_engine_run_configs,
 )
 from .provisioner import ProvisionOptions, provision, teardown
 from .transport import ColabTransport, SshTransport
@@ -43,6 +47,7 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     plan.add_argument("--remote-root", default=DEFAULT_REMOTE_ROOT)
     plan.add_argument("--remote-port", type=int, default=DEFAULT_REMOTE_PORT)
     plan.add_argument("--show-yaml", action="store_true", help="print rendered llama-swap YAML")
+    plan.add_argument("--show-engine-config", action="store_true", help="print rendered engine config (e.g. TabbyAPI YAML)")
     plan.add_argument("--json", action="store_true", help="emit full JSON plan")
 
     up = sub.add_parser("up", help="provision Colab G4 (or SSH target), install engines/models, and connect")
@@ -100,7 +105,15 @@ def _add_target_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--repo", help="override Hugging Face repo for single-target invocations")
     ap.add_argument("--file", help="override specific file in HF repo for single-target invocations")
     ap.add_argument("--revision", help="override HF revision for single-target invocations")
-    ap.add_argument("--ctx", type=int, help="override context length")
+    ap.add_argument("--ctx", help="per-session context length (e.g. 1m, 768k, 1048576)")
+    ap.add_argument("--parallel", type=int, help=f"simultaneous sessions (default: {DEFAULT_PARALLEL})")
+    ap.add_argument("--kv-mode", default=DEFAULT_KV_MODE, help="KV cache precision (e.g. Q8, 8,6, Q6, FP16)")
+    ap.add_argument("--cpu-moe-split", type=int, help="routed experts/layer kept in pinned host RAM")
+    ap.add_argument("--sparse-kv-sysmem-layers", type=int, default=0, help="sparse KV layers held in pinned RAM")
+    ap.add_argument("--sysmem-kv-mib", type=int, default=32768, help="L2 system-RAM KV cache in MiB (default: 32768)")
+    ap.add_argument("--sysmem-recurrent-mib", type=int, default=16384, help="system-RAM recurrent cache in MiB (default: 16384)")
+    ap.add_argument("--no-mtp", action="store_true", help="disable MTP speculative drafting")
+    ap.add_argument("--hybrid-draft-tokens", type=int, default=16, help="verbatim context edit draft tokens (default: 16)")
     ap.add_argument("--extra-arg", action="append", default=[], help="extra argument appended to engine command")
     ap.add_argument("--keep-gguf", action="store_true", help="keep source GGUF after Basalt conversion")
 
@@ -108,6 +121,7 @@ def _add_target_args(ap: argparse.ArgumentParser) -> None:
 def _build_selections(args) -> list[Selection]:
     if len(args.targets) > 1 and any((args.quant, args.repo, args.file, args.revision)):
         raise ManagerError("--quant/--repo/--file/--revision overrides apply only when one target is given")
+    ctx_val = parse_ctx_tokens(args.ctx) if args.ctx else None
     selections = []
     for raw in args.targets:
         sel = parse_target_spec(raw)
@@ -119,7 +133,15 @@ def _build_selections(args) -> list[Selection]:
                 repo=args.repo,
                 file=args.file,
                 revision=args.revision,
-                ctx=args.ctx,
+                ctx=ctx_val,
+                parallel=args.parallel,
+                kv_mode=args.kv_mode,
+                cpu_moe_split_experts=args.cpu_moe_split,
+                sparse_kv_sysmem_layers=args.sparse_kv_sysmem_layers,
+                sysmem_kv_cache_mib=args.sysmem_kv_mib,
+                sysmem_recurrent_cache_mib=args.sysmem_recurrent_mib,
+                enable_mtp=not args.no_mtp,
+                hybrid_draft_tokens=args.hybrid_draft_tokens,
                 extra_args=tuple(args.extra_arg or ()),
                 keep_gguf_after_convert=bool(args.keep_gguf),
             )
@@ -155,9 +177,10 @@ def _format_catalog(summary: dict) -> str:
         aliases = f" (aliases: {', '.join(m['aliases'])})" if m["aliases"] else ""
         lines.append(f"  - {m['id']}{aliases} — {m['display']} [default: {m['default_quant']}]")
         for v in m["variants"]:
+            tag = " [ablit]" if v.get("abliterated") else ""
             lines.append(
-                f"      {v['id']:<18} engines={','.join(v['engines']):<22} "
-                f"disk={v['disk_gib']:>5.1f}G  min_vram={v['min_vram_gib']:>4.0f}G  repo={v['repo'] or '-'}"
+                f"      {v['id']:<26} engines={','.join(v['engines']):<18} "
+                f"disk={v['disk_gib']:>5.1f}G  repo={v['repo'] or '-'}{tag}"
             )
     return "\n".join(lines)
 
@@ -202,6 +225,8 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
             payload = plan.to_dict()
             if args.show_yaml:
                 payload["rendered_swap_yaml"] = plan.rendered_swap_yaml
+            if args.show_engine_config:
+                payload["engine_configs"] = render_engine_run_configs(plan)
             print(json.dumps(payload, indent=2))
         else:
             print(
@@ -210,9 +235,12 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
             )
             for t in plan.targets:
                 conv = " + convert->.basalt" if t.needs_basalt_convert else ""
+                split = f" cpu_moe_split={t.cpu_moe_split_experts}" if t.cpu_moe_split_experts else ""
+                ablit = " [ablit]" if t.variant.abliterated else ""
                 print(
-                    f"  - {t.entry_name}: {t.profile.id} @ {t.engine.id} ({t.variant.id}{conv}) "
-                    f"ctx={t.ctx} disk~{t.fit.required_disk_gib:.1f}G fit={t.fit.status}"
+                    f"  - {t.entry_name}: {t.profile.id} @ {t.engine.id} ({t.variant.id}{ablit}{conv}) "
+                    f"{t.parallel}x{t.ctx // 1024}K {t.kv_mode} KV~{t.fit.estimated_kv_gib:.1f}G "
+                    f"mem~{t.fit.estimated_total_mem_gib:.1f}G disk~{t.fit.required_disk_gib:.1f}G{split} fit={t.fit.status}"
                 )
             for w in plan.warnings:
                 print(f"warning: {w}", file=sys.stderr)
@@ -221,6 +249,10 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
             if args.show_yaml:
                 print("\n--- rendered llama-swap.yaml ---")
                 print(plan.rendered_swap_yaml.rstrip())
+            if args.show_engine_config:
+                for path, content in render_engine_run_configs(plan).items():
+                    print(f"\n--- {path} ---")
+                    print(content.rstrip())
         return 0 if plan.ok else 1
 
     config_dir = _resolve_config_dir(args)

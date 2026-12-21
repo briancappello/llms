@@ -14,7 +14,12 @@ from llms.colab import (  # noqa: E402
     load_catalog,
     plan_provision,
 )
-from llms.colab.planner import parse_target_spec, render_engine_run_configs  # noqa: E402
+from llms.colab.planner import (  # noqa: E402
+    build_tabby_config,
+    parse_ctx_tokens,
+    parse_target_spec,
+    render_engine_run_configs,
+)
 from llms.errors import ManagerError  # noqa: E402
 
 
@@ -23,58 +28,90 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.catalog = load_catalog()
 
     def test_initial_targets_and_engines_present(self):
-        for engine_id in ("llama.cpp", "exllamav3", "basalt", "strata", "mock"):
+        for engine_id in ("exllamav3", "llama.cpp", "basalt", "strata", "mock"):
             self.assertEqual(self.catalog.resolve_engine(engine_id).id, engine_id)
-        self.assertEqual(self.catalog.resolve_model("ds4.1").id, "deepseek-v4.1-flash-1214")
         self.assertEqual(self.catalog.resolve_model("glm").id, "glm-5.3-flash")
         self.assertEqual(self.catalog.resolve_model("nemochonk").id, "nemochonk-flash")
+        self.assertEqual(self.catalog.resolve_model("ds4.1").id, "deepseek-v4.1-flash-1214")
+        # Both primary targets have 1M native context and >=3.5bpw EXL3 defaults.
+        glm = self.catalog.resolve_model("glm")
+        nc = self.catalog.resolve_model("nemochonk")
+        self.assertEqual(glm.trained_ctx, 1048576)
+        self.assertEqual(glm.default_quant, "exl3:4bpw-ablit")
+        self.assertTrue(glm.variants[glm.default_quant].abliterated)
+        self.assertEqual(nc.trained_ctx, 1048576)
+        self.assertEqual(nc.default_quant, "exl3:3.5bpw")
 
-    def test_parse_target_spec(self):
+    def test_parse_target_spec_and_ctx_tokens(self):
         self.assertEqual(parse_target_spec("glm"), Selection(model="glm"))
         self.assertEqual(
-            parse_target_spec("glm@basalt=gguf:ud-iq1-s"),
-            Selection(model="glm", engine="basalt", quant="gguf:ud-iq1-s"),
+            parse_target_spec("glm@exl3=exl3:4bpw-ablit"),
+            Selection(model="glm", engine="exl3", quant="exl3:4bpw-ablit"),
         )
-        self.assertEqual(
-            parse_target_spec("nemochonk@exl3"),
-            Selection(model="nemochonk", engine="exl3"),
-        )
+        self.assertEqual(parse_ctx_tokens("1m"), 1048576)
+        self.assertEqual(parse_ctx_tokens("768k"), 786432)
+        self.assertEqual(parse_ctx_tokens("131072"), 131072)
 
-    def test_nemochonk_175bpw_fits_vram_only_on_g4_and_renders_valid_swap_yaml(self):
-        plan = plan_provision(self.catalog, [Selection(model="nemochonk", engine="exllamav3", quant="exl3:1.75bpw")])
+    def test_glm53_abliterated_4bpw_4x1m_and_4x768k_agentic_coding_config(self):
+        plan_1m = plan_provision(self.catalog, [Selection(model="glm", engine="exllamav3")])
+        self.assertTrue(plan_1m.ok)
+        t1 = plan_1m.targets[0]
+        self.assertEqual(t1.variant.repo, "lovesenko/GLM-5.3-Flash-tr3-4bpw-Abliterated")
+        self.assertEqual(t1.parallel, 4)
+        self.assertEqual(t1.ctx, 1048576)
+        self.assertEqual(t1.cpu_moe_split_experts, 173)
+
+        tabby = build_tabby_config(plan_1m.remote_root, t1)
+        self.assertEqual(tabby["model"]["max_seq_len"], 1048576)
+        self.assertEqual(tabby["model"]["cache_size"], 4194304)
+        self.assertEqual(tabby["model"]["max_batch_size"], 4)
+        self.assertEqual(tabby["model"]["cpu_moe_split_experts"], 173)
+        self.assertTrue(tabby["model"]["cpu_moe_pinned_arena"])
+        self.assertEqual(tabby["draft_model"]["draft_mode"], "mtp")
+        self.assertEqual(tabby["draft_model"]["hybrid_draft_tokens"], 16)
+        self.assertEqual(tabby["memory"]["sysmem_kv_cache"], 32768)
+
+        plan_768 = plan_provision(self.catalog, [Selection(model="glm", engine="exllamav3", ctx=786432, parallel=4)])
+        self.assertTrue(plan_768.ok)
+        tabby_768 = build_tabby_config(plan_768.remote_root, plan_768.targets[0])
+        self.assertEqual(tabby_768["model"]["max_seq_len"], 786432)
+        self.assertEqual(tabby_768["model"]["cache_size"], 3145728)
+
+        swap = yaml.safe_load(plan_1m.rendered_swap_yaml)
+        self.assertIn("glm-5.3-flash", swap["models"])
+        self.assertIn("run-tabby.sh", swap["models"]["glm-5.3-flash"]["cmd"])
+
+    def test_nemochonk_35bpw_4x1m_and_4x768k_fits_g4_with_moe_streaming(self):
+        plan = plan_provision(self.catalog, [Selection(model="nemochonk", engine="exllamav3", ctx=786432, parallel=4)])
         self.assertTrue(plan.ok)
-        self.assertEqual(plan.targets[0].fit.status, "vram-only")
-        swap = yaml.safe_load(plan.rendered_swap_yaml)
-        self.assertIn("nemochonk-flash", swap["models"])
-        self.assertIn("run-tabby.sh", swap["models"]["nemochonk-flash"]["cmd"])
+        target = plan.targets[0]
+        self.assertEqual(target.variant.repo, "benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw")
+        self.assertEqual(target.cpu_moe_split_experts, 332)
         configs = render_engine_run_configs(plan)
-        self.assertIn("/content/colab-llms/config/exllamav3/nemochonk-flash.yml", configs)
+        tabby = yaml.safe_load(configs["/content/colab-llms/config/exllamav3/nemochonk-flash.yml"])
+        self.assertEqual(tabby["model"]["max_seq_len"], 786432)
+        self.assertEqual(tabby["model"]["cache_size"], 3145728)
+        self.assertEqual(tabby["model"]["cpu_moe_split_experts"], 332)
+        self.assertEqual(tabby["draft_model"]["draft_mode"], "mtp")
 
-    def test_glm53_on_basalt_flags_conversion_and_glibc_warning_on_ubuntu2204(self):
+    def test_glm53_on_basalt_warns_single_slot_and_glibc_on_ubuntu2204(self):
         hw_u22 = HardwareSpec(
             name="colab-g4",
             gpu_name="NVIDIA RTX PRO 6000 Blackwell",
             compute_capability="120",
             vram_gib=96.0,
             ram_gib=177.0,
-            disk_free_gib=235.0,
+            disk_free_gib=260.0,
             glibc_version="2.35",
         )
         plan = plan_provision(
             self.catalog,
-            [Selection(model="glm-5.3-flash", engine="basalt", quant="gguf:ud-iq1-s")],
+            [Selection(model="glm-5.3-flash", engine="basalt", quant="gguf:ud-iq2-xxs", parallel=4)],
             hardware=hw_u22,
         )
         self.assertTrue(plan.ok)
-        target = plan.targets[0]
-        self.assertTrue(target.needs_basalt_convert)
-        self.assertTrue(target.fit.needs_source_build_for_glibc)
-        self.assertGreater(target.fit.required_disk_gib, 190.0)
+        self.assertTrue(any("1 sequence slot only" in w for w in plan.warnings))
         self.assertTrue(any("glibc 2.38+" in w for w in plan.warnings))
-        configs = render_engine_run_configs(plan)
-        basalt_cfg = json.loads(configs["/content/colab-llms/config/basalt/glm-5.3-flash.json"])
-        self.assertEqual(basalt_cfg["version"], 2)
-        self.assertEqual(basalt_cfg["models"][0]["alias"], "glm-5.3-flash")
 
     def test_deepseek_large_gguf_reports_disk_overflow_on_default_g4_disk(self):
         plan = plan_provision(
@@ -86,18 +123,9 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertEqual(plan.targets[0].fit.status, "overflow")
         self.assertTrue(any("disk shortfall" in e for e in plan.errors))
 
-    def test_deepseek_exl3_2bpw_fits_default_g4(self):
-        plan = plan_provision(
-            self.catalog,
-            [Selection(model="ds41-1214", engine="exllamav3", quant="exl3:2.0bpw")],
-        )
-        self.assertTrue(plan.ok)
-        self.assertEqual(plan.targets[0].fit.status, "vram+ram-offload")
-        self.assertEqual(plan.settings_dict["engines"]["exllamav3"]["env"]["EXL3_SKIP_ENGRAM_COPY"], "1")
-
     def test_incompatible_engine_and_format_is_rejected(self):
         with self.assertRaises(ManagerError):
-            plan_provision(self.catalog, [Selection(model="nemochonk", engine="llama.cpp", quant="exl3:1.75bpw")])
+            plan_provision(self.catalog, [Selection(model="nemochonk", engine="llama.cpp", quant="exl3:3.5bpw")])
 
     def test_custom_profiles_overlay_extends_catalog(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,7 +161,6 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
             plan = plan_provision(cat, [Selection(model="my-custom-moe")])
             self.assertTrue(plan.ok)
             self.assertEqual(plan.targets[0].engine.id, "llama.cpp")
-
 
     def test_cpu_only_host_sets_gpu_memory_mib_none(self):
         cpu_hw = HardwareSpec(

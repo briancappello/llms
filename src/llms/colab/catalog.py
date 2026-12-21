@@ -61,6 +61,9 @@ class QuantVariant:
     min_vram_gib: float
     total_mem_gib: float
     file: str | None = None
+    cpu_moe_split_experts: int | None = None
+    has_mtp: bool = False
+    abliterated: bool = False
     env: dict[str, str] = field(default_factory=dict)
     extra_args_by_engine: dict[str, tuple[str, ...]] = field(default_factory=dict)
     notes: str = ""
@@ -79,6 +82,8 @@ class ModelProfile:
     variants: dict[str, QuantVariant]
     aliases: tuple[str, ...] = ()
     basalt_model_id: str = ""
+    n_routed_experts: int = 0
+    kv_kib_per_token_q8: float = 6.0
     reasoning: dict | None = None
 
 
@@ -163,10 +168,14 @@ class Catalog:
                             "format": v.format,
                             "quant": v.quant,
                             "repo": v.repo,
+                            "revision": v.revision,
                             "engines": list(v.engines),
                             "disk_gib": v.disk_gib,
                             "min_vram_gib": v.min_vram_gib,
                             "total_mem_gib": v.total_mem_gib,
+                            "cpu_moe_split_experts": v.cpu_moe_split_experts,
+                            "has_mtp": v.has_mtp,
+                            "abliterated": v.abliterated,
                             "notes": v.notes,
                         }
                         for v in m.variants.values()
@@ -197,6 +206,7 @@ def _parse_engine(data: dict) -> EngineSpec:
 
 def _parse_variant(variant_id: str, data: dict) -> QuantVariant:
     extra = {k: tuple(v) for k, v in data.get("extra_args_by_engine", {}).items()}
+    split = data.get("cpu_moe_split_experts")
     return QuantVariant(
         id=variant_id,
         format=data["format"],
@@ -208,6 +218,9 @@ def _parse_variant(variant_id: str, data: dict) -> QuantVariant:
         min_vram_gib=float(data.get("min_vram_gib", 0.0)),
         total_mem_gib=float(data.get("total_mem_gib", 0.0)),
         file=data.get("file"),
+        cpu_moe_split_experts=int(split) if split is not None else None,
+        has_mtp=bool(data.get("has_mtp", False)),
+        abliterated=bool(data.get("abliterated", False)),
         env=dict(data.get("env", {})),
         extra_args_by_engine=extra,
         notes=data.get("notes", ""),
@@ -228,6 +241,8 @@ def _parse_model(data: dict) -> ModelProfile:
         variants=variants,
         aliases=tuple(data.get("aliases", ())),
         basalt_model_id=data.get("basalt_model_id", ""),
+        n_routed_experts=int(data.get("n_routed_experts", 0)),
+        kv_kib_per_token_q8=float(data.get("kv_kib_per_token_q8", 6.0)),
         reasoning=data.get("reasoning"),
     )
 

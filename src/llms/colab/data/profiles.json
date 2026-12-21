@@ -11,6 +11,20 @@
     }
   },
   "engines": {
+    "exllamav3": {
+      "id": "exllamav3",
+      "aliases": ["exl3", "tabbyapi", "tabby"],
+      "kind": "custom",
+      "formats": ["exl3"],
+      "artifact_key": "exllamav3-tabbyapi-cu13-sm120",
+      "repo": "https://github.com/theroyallab/tabbyAPI",
+      "default_ref": "main",
+      "min_glibc": "2.35",
+      "server_relpath": "engines/exllamav3/run-tabby.sh",
+      "engine_args": [],
+      "check_endpoint": "/health",
+      "notes": "ExLlamaV3 v1.7.5+ served via TabbyAPI behind llama-swap; supports 4x1M/768K concurrent sessions, MoE pinned RAM streaming, sparse KV RAM offload, and MTP + hybrid code drafting."
+    },
     "llama.cpp": {
       "id": "llama.cpp",
       "aliases": ["llamacpp", "llama-cpp", "llama-cuda"],
@@ -26,20 +40,6 @@
       "check_endpoint": "/health",
       "notes": "Upstream llama.cpp CUDA sm_120 build via llms bin/build-engine."
     },
-    "exllamav3": {
-      "id": "exllamav3",
-      "aliases": ["exl3", "tabbyapi", "tabby"],
-      "kind": "custom",
-      "formats": ["exl3"],
-      "artifact_key": "exllamav3-tabbyapi-cu13-sm120",
-      "repo": "https://github.com/theroyallab/tabbyAPI",
-      "default_ref": "main",
-      "min_glibc": "2.35",
-      "server_relpath": "engines/exllamav3/run-tabby.sh",
-      "engine_args": [],
-      "check_endpoint": "/health",
-      "notes": "ExLlamaV3 served via TabbyAPI (OpenAI-compatible) behind llama-swap."
-    },
     "basalt": {
       "id": "basalt",
       "aliases": ["basalt-blackwell"],
@@ -52,7 +52,7 @@
       "server_relpath": "engines/basalt/run-basalt.sh",
       "engine_args": [],
       "check_endpoint": "/health",
-      "notes": "Blackwell sm_120 MoE engine; prebuilt releases require glibc 2.38+ (Ubuntu 24.04), falls back to source build on Ubuntu 22.04."
+      "notes": "Blackwell sm_120 MoE engine; prebuilt releases require glibc 2.38+ (Ubuntu 24.04). Note: glm5next is single-slot only."
     },
     "strata": {
       "id": "strata",
@@ -84,6 +84,227 @@
     }
   },
   "models": {
+    "glm-5.3-flash": {
+      "id": "glm-5.3-flash",
+      "aliases": ["glm", "glm53", "glm-5.3"],
+      "display": "GLM-5.3-Flash (320B-A18B)",
+      "family": "glm5next",
+      "arch": "glm5_next",
+      "basalt_model_id": "glm5next",
+      "trained_ctx": 1048576,
+      "default_ctx": 1048576,
+      "output_tokens": 131072,
+      "n_routed_experts": 288,
+      "kv_kib_per_token_q8": 6.0,
+      "reasoning": {
+        "toggle": "enable_thinking",
+        "default": "on"
+      },
+      "default_quant": "exl3:4bpw-ablit",
+      "variants": {
+        "exl3:4bpw-ablit": {
+          "format": "exl3",
+          "quant": "EXL3-4.0bpw-Abliterated",
+          "repo": "lovesenko/GLM-5.3-Flash-tr3-4bpw-Abliterated",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 163.8,
+          "min_vram_gib": 56.0,
+          "total_mem_gib": 172.0,
+          "cpu_moe_split_experts": 173,
+          "has_mtp": true,
+          "abliterated": true,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Public 4.0bpw abliterated EXL3 with native MTP (163.7 GiB); keeps ~115 hot experts/layer in VRAM and streams 173 cold experts from pinned RAM."
+        },
+        "exl3:4bpw-tensorfold-ablit": {
+          "format": "exl3",
+          "quant": "EXL3-4.0bpw-TensorFold-Ablit",
+          "repo": "Mia-AiLab/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 166.0,
+          "min_vram_gib": 56.0,
+          "total_mem_gib": 174.0,
+          "cpu_moe_split_experts": 173,
+          "has_mtp": true,
+          "abliterated": true,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Popular gated 4.0bpw TensorFold abliterated EXL3 (requires HF_TOKEN with repo access)."
+        },
+        "exl3:4bpw-cyber": {
+          "format": "exl3",
+          "quant": "EXL3-4.0bpw-DERISKED-Cyber",
+          "repo": "Mia-AiLab/GLM-5.3-Flash-DERISKED-Cyber-EXL3-4bpw",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 166.0,
+          "min_vram_gib": 56.0,
+          "total_mem_gib": 174.0,
+          "cpu_moe_split_experts": 173,
+          "has_mtp": true,
+          "abliterated": true,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Gated 4.0bpw cyber/coding de-risked EXL3 (requires HF_TOKEN with repo access)."
+        },
+        "exl3:sc-4.10bpw": {
+          "format": "exl3",
+          "quant": "EXL3-4.10bpw-SC",
+          "repo": "turboderp/GLM-5.3-Flash-exl3",
+          "revision": "sc_4.10bpw",
+          "engines": ["exllamav3"],
+          "disk_gib": 172.0,
+          "min_vram_gib": 58.0,
+          "total_mem_gib": 180.0,
+          "cpu_moe_split_experts": 180,
+          "has_mtp": true,
+          "abliterated": false,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Upstream turboderp self-calibrated 4.10bpw EXL3 (non-abliterated baseline)."
+        },
+        "gguf:ud-iq2-xxs": {
+          "format": "gguf",
+          "quant": "UD-IQ2_XXS",
+          "repo": "unsloth/GLM-5.3-Flash-GGUF",
+          "revision": "main",
+          "engines": ["llama.cpp", "basalt", "strata"],
+          "disk_gib": 112.0,
+          "min_vram_gib": 24.0,
+          "total_mem_gib": 120.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--cache-type-k q8_0", "--cache-type-v q8_0", "--temp 1.0", "--top-p 0.95", "--min-p 0.0"]
+          },
+          "notes": "Unsloth UD-IQ2_XXS GGUF fallback."
+        }
+      }
+    },
+    "nemochonk-flash": {
+      "id": "nemochonk-flash",
+      "aliases": ["nemochonk", "nc-flash", "mistral5-flash"],
+      "display": "NemoChonk-Flash (422B-A24B)",
+      "family": "mistral5",
+      "arch": "mistral_large5",
+      "basalt_model_id": "",
+      "trained_ctx": 1048576,
+      "default_ctx": 1048576,
+      "output_tokens": 131072,
+      "n_routed_experts": 512,
+      "kv_kib_per_token_q8": 6.5,
+      "reasoning": {
+        "effort": ["none", "low", "medium", "high", "max"],
+        "default": "medium"
+      },
+      "default_quant": "exl3:3.5bpw",
+      "variants": {
+        "exl3:3.5bpw": {
+          "format": "exl3",
+          "quant": "EXL3-3.5bpw-mul1",
+          "repo": "benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 184.1,
+          "min_vram_gib": 60.0,
+          "total_mem_gib": 192.0,
+          "cpu_moe_split_experts": 332,
+          "has_mtp": true,
+          "abliterated": false,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Public 3.5bpw mul1 EXL3 with native MTP (184.0 GiB); no public abliterated >=3.5bpw EXL3 on HF yet (pass --repo to override when available). Keeps ~180 hot experts/layer in VRAM and streams 332 from pinned RAM."
+        },
+        "exl3:4bpw-pruned": {
+          "format": "exl3",
+          "quant": "EXL3-4.0bpw-Pruned",
+          "repo": "BobClawblaw/NemoChonk-Flash-422B-A24B-EXL3-4bpw-Pruned",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 180.6,
+          "min_vram_gib": 60.0,
+          "total_mem_gib": 188.0,
+          "cpu_moe_split_experts": 332,
+          "has_mtp": true,
+          "abliterated": false,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Public 4.0bpw expert-pruned EXL3 with native MTP (180.6 GiB)."
+        },
+        "exl3:3.5bpw-dhnj54": {
+          "format": "exl3",
+          "quant": "EXL3-3.5bpw",
+          "repo": "dhnj54/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.5bpw",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 185.2,
+          "min_vram_gib": 60.0,
+          "total_mem_gib": 193.0,
+          "cpu_moe_split_experts": 332,
+          "has_mtp": true,
+          "abliterated": false,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Gated 3.5bpw EXL3 (185.2 GiB, effective 3.65bpw; requires HF_TOKEN)."
+        },
+        "exl3:3.0bpw": {
+          "format": "exl3",
+          "quant": "EXL3-3.0bpw",
+          "repo": "Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 160.4,
+          "min_vram_gib": 54.0,
+          "total_mem_gib": 168.0,
+          "cpu_moe_split_experts": 300,
+          "has_mtp": true,
+          "abliterated": false,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Public 3.0bpw EXL3 with native MTP (160.4 GiB) if extra disk headroom is needed."
+        },
+        "gguf:obliterated": {
+          "format": "gguf",
+          "quant": "OBLITERATED",
+          "repo": "OBLITERATUS/NemoChonk-Flash-422B-A24B-OBLITERATED-GGUF",
+          "revision": "main",
+          "engines": ["llama.cpp", "strata"],
+          "disk_gib": 185.0,
+          "min_vram_gib": 48.0,
+          "total_mem_gib": 195.0,
+          "abliterated": true,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--cache-type-k q8_0", "--cache-type-v q8_0", "--temp 0.7", "--top-p 0.95", "--min-p 0.0"]
+          },
+          "notes": "Public abliterated GGUF fallback for llama.cpp/strata (use --quant to pick shard quant)."
+        }
+      }
+    },
     "deepseek-v4.1-flash-1214": {
       "id": "deepseek-v4.1-flash-1214",
       "aliases": ["deepseek", "ds4.1", "ds41", "ds41-1214", "deepseek-v4.1-flash"],
@@ -92,8 +313,10 @@
       "arch": "deepseek41",
       "basalt_model_id": "deepseek41",
       "trained_ctx": 1048576,
-      "default_ctx": 131072,
-      "output_tokens": 32768,
+      "default_ctx": 1048576,
+      "output_tokens": 65536,
+      "n_routed_experts": 384,
+      "kv_kib_per_token_q8": 2.0,
       "reasoning": {
         "effort": ["none", "low", "medium", "high", "max"],
         "default": "medium"
@@ -109,35 +332,15 @@
           "disk_gib": 135.0,
           "min_vram_gib": 80.0,
           "total_mem_gib": 145.0,
-          "env": {"EXL3_SKIP_ENGRAM_COPY": "1"},
-          "notes": "Compact 2.0bpw EXL3 quant with external SSD-backed Engram lookups."
-        },
-        "exl3:2.5bpw": {
-          "format": "exl3",
-          "quant": "EXL3-2.5bpw",
-          "repo": "Mia-AiLab/DeepSeek-V4.1-Flash-1214-2xRTX-PRO-6000",
-          "revision": "main",
-          "engines": ["exllamav3"],
-          "disk_gib": 185.0,
-          "min_vram_gib": 88.0,
-          "total_mem_gib": 195.0,
-          "env": {"EXL3_SKIP_ENGRAM_COPY": "1"},
-          "notes": "2.5bpw EXL3 quant; fits G4 VRAM+RAM when disk headroom is sufficient."
-        },
-        "gguf:ud-iq1-m": {
-          "format": "gguf",
-          "quant": "UD-IQ1_M",
-          "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
-          "revision": "main",
-          "engines": ["basalt", "llama.cpp", "strata"],
-          "disk_gib": 260.0,
-          "min_vram_gib": 48.0,
-          "total_mem_gib": 210.0,
-          "extra_args_by_engine": {
-            "llama.cpp": ["--reasoning-preserve", "--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
-            "basalt": ["--kv fp8", "--ple-io direct"]
+          "cpu_moe_split_experts": 220,
+          "has_mtp": true,
+          "abliterated": false,
+          "env": {
+            "EXL3_SKIP_ENGRAM_COPY": "1",
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1"
           },
-          "notes": "Unsloth rev 1214 UD-IQ1_M GGUF (~260 GiB); requires large disk or external cache."
+          "notes": "Compact 2.0bpw EXL3 quant with external SSD-backed Engram lookups."
         },
         "gguf:ud-iq2-xxs": {
           "format": "gguf",
@@ -152,131 +355,7 @@
             "llama.cpp": ["--reasoning-preserve", "--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
             "basalt": ["--kv fp8", "--ple-io direct"]
           },
-          "notes": "Unsloth rev 1214 UD-IQ2_XXS GGUF (~285 GiB); higher fidelity, needs >295 GiB disk."
-        }
-      }
-    },
-    "glm-5.3-flash": {
-      "id": "glm-5.3-flash",
-      "aliases": ["glm", "glm53", "glm-5.3"],
-      "display": "GLM-5.3-Flash (320B-A18B)",
-      "family": "glm5next",
-      "arch": "glm5-next",
-      "basalt_model_id": "glm5next",
-      "trained_ctx": 202752,
-      "default_ctx": 131072,
-      "output_tokens": 32768,
-      "reasoning": {
-        "toggle": "enable_thinking",
-        "default": "on"
-      },
-      "default_quant": "gguf:ud-iq1-s",
-      "variants": {
-        "gguf:ud-iq1-s": {
-          "format": "gguf",
-          "quant": "UD-IQ1_S",
-          "repo": "unsloth/GLM-5.3-Flash-GGUF",
-          "revision": "main",
-          "engines": ["basalt", "llama.cpp", "strata"],
-          "disk_gib": 93.0,
-          "min_vram_gib": 24.0,
-          "total_mem_gib": 100.0,
-          "extra_args_by_engine": {
-            "llama.cpp": ["--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
-            "basalt": ["--kv fp16"]
-          },
-          "notes": "Unsloth UD-IQ1_S (~93 GiB); converts to .basalt or runs directly in llama.cpp/strata."
-        },
-        "gguf:ud-iq2-xxs": {
-          "format": "gguf",
-          "quant": "UD-IQ2_XXS",
-          "repo": "unsloth/GLM-5.3-Flash-GGUF",
-          "revision": "main",
-          "engines": ["basalt", "llama.cpp", "strata"],
-          "disk_gib": 112.0,
-          "min_vram_gib": 24.0,
-          "total_mem_gib": 120.0,
-          "extra_args_by_engine": {
-            "llama.cpp": ["--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
-            "basalt": ["--kv fp16"]
-          },
-          "notes": "Unsloth UD-IQ2_XXS (~112 GiB); fits G4 VRAM+RAM comfortably."
-        },
-        "exl3:2.33bpw": {
-          "format": "exl3",
-          "quant": "EXL3-2.33bpw",
-          "repo": "Mia-AiLab/GLM-5.3-Flash-EXL3-2.33bpw",
-          "revision": "main",
-          "engines": ["exllamav3"],
-          "disk_gib": 96.0,
-          "min_vram_gib": 88.0,
-          "total_mem_gib": 102.0,
-          "notes": "2.33bpw EXL3 quant sized for 96 GiB Blackwell cards."
-        },
-        "exl3:turboderp": {
-          "format": "exl3",
-          "quant": "EXL3",
-          "repo": "turboderp/GLM-5.3-Flash-exl3",
-          "revision": "main",
-          "engines": ["exllamav3"],
-          "disk_gib": 105.0,
-          "min_vram_gib": 88.0,
-          "total_mem_gib": 112.0,
-          "notes": "Upstream turboderp EXL3 repo (use --revision to select a specific bpw branch)."
-        }
-      }
-    },
-    "nemochonk-flash": {
-      "id": "nemochonk-flash",
-      "aliases": ["nemochonk", "nc-flash", "mistral5-flash"],
-      "display": "NemoChonk-Flash (422B-A24B)",
-      "family": "mistral5",
-      "arch": "nemochonk",
-      "basalt_model_id": "",
-      "trained_ctx": 1048576,
-      "default_ctx": 131072,
-      "output_tokens": 32768,
-      "reasoning": {
-        "effort": ["none", "low", "medium", "high"],
-        "default": "medium"
-      },
-      "default_quant": "exl3:1.75bpw",
-      "variants": {
-        "exl3:1.75bpw": {
-          "format": "exl3",
-          "quant": "EXL3-1.75bpw",
-          "repo": "Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-1.75bpw",
-          "revision": "main",
-          "engines": ["exllamav3"],
-          "disk_gib": 92.0,
-          "min_vram_gib": 90.0,
-          "total_mem_gib": 94.0,
-          "notes": "1.75bpw EXL3 quant sized to fit inside a single 96 GiB RTX PRO 6000."
-        },
-        "exl3:3.0bpw": {
-          "format": "exl3",
-          "quant": "EXL3-3.0bpw",
-          "repo": "Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw",
-          "revision": "main",
-          "engines": ["exllamav3"],
-          "disk_gib": 158.0,
-          "min_vram_gib": 88.0,
-          "total_mem_gib": 168.0,
-          "notes": "3.0bpw EXL3 quant; requires VRAM + host RAM offload on a single G4."
-        },
-        "gguf:ud-iq1-s": {
-          "format": "gguf",
-          "quant": "UD-IQ1_S",
-          "repo": "unsloth/NemoChonk-Flash-422B-A24B-Preview-GGUF",
-          "revision": "main",
-          "engines": ["llama.cpp", "strata"],
-          "disk_gib": 115.0,
-          "min_vram_gib": 40.0,
-          "total_mem_gib": 125.0,
-          "extra_args_by_engine": {
-            "llama.cpp": ["--temp 0.7", "--top-p 0.95", "--min-p 0.0"]
-          },
-          "notes": "Compact GGUF quant for llama.cpp/strata with VRAM + host RAM MoE offload (override --repo if needed)."
+          "notes": "Unsloth rev 1214 UD-IQ2_XXS GGUF (~285 GiB); exceeds typical 225 GiB ephemeral disk."
         }
       }
     },
@@ -290,6 +369,8 @@
       "trained_ctx": 32768,
       "default_ctx": 8192,
       "output_tokens": 4096,
+      "n_routed_experts": 0,
+      "kv_kib_per_token_q8": 1.0,
       "default_quant": "mock:echo",
       "variants": {
         "mock:echo": {

@@ -49,13 +49,13 @@ class ColabCliTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
 
         res = subprocess.run(
-            [str(REPO / "bin/build-colab-artifact"), "basalt", "--print-plan", "--arch", "120"],
+            [str(REPO / "bin/build-colab-artifact"), "exllamav3", "--print-plan", "--arch", "120"],
             capture_output=True,
             text=True,
         )
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("artifact_key=basalt-sm120", res.stdout)
-        self.assertIn("basalt_models=deepseek41,glm5next", res.stdout)
+        self.assertIn("artifact_key=exllamav3-tabbyapi-cu13-sm120", res.stdout)
+        self.assertIn("base_image=ubuntu:24.04", res.stdout)
 
 
 if __name__ == "__main__":

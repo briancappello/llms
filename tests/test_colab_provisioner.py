@@ -118,7 +118,10 @@ class ColabProvisionerTests(unittest.TestCase):
                 self.assertIn("--arch 120", script)
 
     def test_model_prepare_script_for_basalt_converts_gguf_and_cleans_up(self):
-        plan = plan_provision(self.catalog, [Selection(model="glm-5.3-flash", engine="basalt", quant="gguf:ud-iq1-s")])
+        plan = plan_provision(
+            self.catalog,
+            [Selection(model="glm-5.3-flash", engine="basalt", quant="gguf:ud-iq2-xxs")],
+        )
         script = model_prepare_script(plan.targets[0], remote_root="/content/colab-llms")
         self.assertIn("convert.py", script)
         self.assertIn("-name '*.gguf' -delete", script)

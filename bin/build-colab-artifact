@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Locally cross-compile prebuilt sm_120 engine artifacts inside a container
-# matching Colab's Ubuntu + CUDA toolchain (no Blackwell GPU required).
+# Locally package/cross-compile prebuilt sm_120 engine artifacts inside a
+# container matching Colab's Ubuntu 24.04 toolchain (no Blackwell GPU needed).
 #
 # Usage:
-#   build-colab-artifact <llama.cpp|basalt|strata> [options]
+#   build-colab-artifact <exllamav3|llama.cpp|basalt|strata> [options]
 #
 # Options:
 #   --arch CC            CUDA compute capability (default: 120 for Colab G4)
-#   --base-image IMAGE   CUDA devel container image
-#                        (default: nvidia/cuda:13.0.1-devel-ubuntu24.04)
+#   --base-image IMAGE   Container image (default: ubuntu:24.04 for exllamav3,
+#                        nvidia/cuda:13.0.1-devel-ubuntu24.04 for C++/CUDA builds)
+#   --exl3-version VER   ExLlamaV3 release version (default: 1.7.5)
 #   --basalt-models LIST Comma-separated Basalt model ids (default: deepseek41,glm5next)
 #   --out-dir DIR        Output directory for tarballs (default: dist/colab-artifacts)
 #   --runtime BIN        Container runtime: auto, podman, docker (default: auto)
@@ -20,14 +21,15 @@ set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-[[ $# -ge 1 ]] || die "usage: build-colab-artifact <llama.cpp|basalt|strata> [options]"
+[[ $# -ge 1 ]] || die "usage: build-colab-artifact <exllamav3|llama.cpp|basalt|strata> [options]"
 ENGINE="$1"; shift
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
 ARCH="120"
-BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
+BASE_IMAGE=""
+EXL3_VERSION="1.7.5"
 BASALT_MODELS="deepseek41,glm5next"
 OUT_DIR="$REPO_DIR/dist/colab-artifacts"
 RUNTIME="auto"
@@ -37,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --arch)          ARCH="${2:?}"; shift 2 ;;
         --base-image)    BASE_IMAGE="${2:?}"; shift 2 ;;
+        --exl3-version)  EXL3_VERSION="${2:?}"; shift 2 ;;
         --basalt-models) BASALT_MODELS="${2:?}"; shift 2 ;;
         --out-dir)       OUT_DIR="${2:?}"; shift 2 ;;
         --runtime)       RUNTIME="${2:?}"; shift 2 ;;
@@ -46,10 +49,25 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$ENGINE" in
-    llama.cpp) ARTIFACT_KEY="llama.cpp-cuda-sm${ARCH}" ;;
-    basalt)    ARTIFACT_KEY="basalt-sm${ARCH}" ;;
-    strata)    ARTIFACT_KEY="strata-cuda-sm${ARCH}" ;;
-    *)         die "unsupported engine '$ENGINE' (supported: llama.cpp, basalt, strata)" ;;
+    exllamav3)
+        ARTIFACT_KEY="exllamav3-tabbyapi-cu13-sm${ARCH}"
+        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="ubuntu:24.04"
+        ;;
+    llama.cpp)
+        ARTIFACT_KEY="llama.cpp-cuda-sm${ARCH}"
+        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
+        ;;
+    basalt)
+        ARTIFACT_KEY="basalt-sm${ARCH}"
+        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
+        ;;
+    strata)
+        ARTIFACT_KEY="strata-cuda-sm${ARCH}"
+        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
+        ;;
+    *)
+        die "unsupported engine '$ENGINE' (supported: exllamav3, llama.cpp, basalt, strata)"
+        ;;
 esac
 
 if [[ "$RUNTIME" == "auto" ]]; then
@@ -67,6 +85,7 @@ if [[ "$PRINT_PLAN" -eq 1 ]]; then
     printf 'arch=%s\n' "$ARCH"
     printf 'artifact_key=%s\n' "$ARTIFACT_KEY"
     printf 'base_image=%s\n' "$BASE_IMAGE"
+    printf 'exl3_version=%s\n' "$EXL3_VERSION"
     printf 'basalt_models=%s\n' "$BASALT_MODELS"
     printf 'out_dir=%s\n' "$OUT_DIR"
     printf 'runtime=%s\n' "$RUNTIME"
@@ -80,13 +99,97 @@ BUILD_SCRIPT='
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends git cmake ninja-build curl ca-certificates build-essential libcurl4-openssl-dev python3 python3-venv >/dev/null
-GLIBC_VER="$(ldd --version | head -n1 | grep -oE "[0-9]+\.[0-9]+$" || echo 0.0)"
+if [[ "$ENGINE" == "exllamav3" ]]; then
+    apt-get install -y -qq --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv >/dev/null
+    curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
+    export PATH="$HOME/.local/bin:$PATH"
+else
+    apt-get install -y -qq --no-install-recommends git cmake ninja-build curl ca-certificates build-essential libcurl4-openssl-dev python3 python3-venv >/dev/null
+fi
+
+GLIBC_VER="$(ldd --version 2>/dev/null | awk '\''NR==1 && match($0, /[0-9]+\.[0-9]+$/) { print substr($0, RSTART, RLENGTH) }'\'')"
+GLIBC_VER="${GLIBC_VER:-0.0}"
 OUT_FILE="/out/${ARTIFACT_KEY}-glibc${GLIBC_VER}.tar.gz"
 STAGE="/tmp/stage"
 rm -rf "$STAGE" && mkdir -p "$STAGE"
 
 case "$ENGINE" in
+    exllamav3)
+        git clone --depth 1 https://github.com/theroyallab/tabbyAPI "$STAGE/tabbyAPI"
+        rm -rf "$STAGE/tabbyAPI/.git"
+        mkdir -p "$STAGE/wheels"
+
+        # Build offline wheelhouse from tabbyAPI[cu13] (torch 2.11.0+cu130, triton,
+        # flash-linear-attention >= 0.5.0, exllamav3 1.7.5+cu132, and all API deps)
+        # using Python 3.12 on Ubuntu 24.04 so wheel tags match Colab cleanly.
+        uv venv --python 3.12 /tmp/exl3-verify
+        uv pip install --python /tmp/exl3-verify/bin/python pip >/dev/null
+        /tmp/exl3-verify/bin/python -m pip download \
+            --dest "$STAGE/wheels" \
+            "$STAGE/tabbyAPI[cu13]"
+
+        # Verify 100% offline install from the wheelhouse (no direct-URL refetch, no build isolation)
+        # and validate TabbyConfigModel + exllamav3 + flash-linear-attention imports!
+        uv pip install --python /tmp/exl3-verify/bin/python --no-index --no-deps "$STAGE"/wheels/*.whl
+
+        PYTHONPATH="$STAGE/tabbyAPI:/repo/src" /tmp/exl3-verify/bin/python - <<'\''PY'\''
+import torch
+import exllamav3
+import fla
+from common.config_models import TabbyConfigModel
+from llms.colab import Selection, load_catalog, plan_provision
+from llms.colab.planner import build_tabby_config
+
+print("[verify]", "torch=" + torch.__version__, "exllamav3=" + str(getattr(exllamav3, "__version__", "ok")), "fla=" + str(getattr(fla, "__version__", "ok")))
+cat = load_catalog()
+for spec in [
+    Selection(model="glm-5.3-flash", engine="exllamav3", quant="exl3:4bpw-ablit", ctx=1048576, parallel=4),
+    Selection(model="glm-5.3-flash", engine="exllamav3", quant="exl3:4bpw-ablit", ctx=786432, parallel=4),
+    Selection(model="nemochonk-flash", engine="exllamav3", quant="exl3:3.5bpw", ctx=1048576, parallel=4),
+    Selection(model="nemochonk-flash", engine="exllamav3", quant="exl3:3.5bpw", ctx=786432, parallel=4),
+]:
+    plan = plan_provision(cat, [spec])
+    cfg = build_tabby_config(plan.remote_root, plan.targets[0])
+    validated = TabbyConfigModel.model_validate(cfg)
+    assert validated.model.max_seq_len == spec.ctx
+    assert validated.model.cache_size == spec.ctx * spec.parallel
+    assert validated.model.max_batch_size == spec.parallel
+    print(f"[verify] TabbyConfigModel OK: {spec.model} {spec.parallel}x{spec.ctx//1024}K split={validated.model.cpu_moe_split_experts} draft={validated.draft_model.draft_mode} hybrid={validated.draft_model.hybrid_draft_tokens}")
+PY
+
+        cat <<'\''EOF'\'' > "$STAGE/post-restore.sh"
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="${1:?}"
+export PATH="$HOME/.local/bin:$PATH"
+if [[ ! -x "$DIR/.venv/bin/python" ]]; then
+    uv venv --python 3.12 "$DIR/.venv"
+fi
+uv pip install --python "$DIR/.venv/bin/python" --no-index --no-deps "$DIR"/wheels/*.whl
+EOF
+        chmod +x "$STAGE/post-restore.sh"
+
+        cat <<'\''EOF'\'' > "$STAGE/run-tabby.sh"
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd -P)"
+CONFIG=""; HOST="127.0.0.1"; PORT="5000"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config) CONFIG="$2"; shift 2 ;;
+    --host) HOST="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [[ -n "$CONFIG" ]]; then
+    ln -sfn "$CONFIG" "$DIR/tabbyAPI/config.yml"
+fi
+cd "$DIR/tabbyAPI"
+exec "$DIR/.venv/bin/python" main.py --host "$HOST" --port "$PORT"
+EOF
+        chmod +x "$STAGE/run-tabby.sh"
+        ;;
     llama.cpp)
         LLMS_OPT_DIR=/tmp/opt LLMS_SRC_DIR=/tmp/src/llama.cpp /repo/bin/build-engine colab-cuda cuda --arch "$ARCH"
         cp -a /tmp/opt/llama.cpp-colab-cuda/. "$STAGE/"
@@ -107,6 +210,7 @@ esac
 
 tar -czf "${OUT_FILE}.tmp" -C "$STAGE" .
 mv -f "${OUT_FILE}.tmp" "$OUT_FILE"
+ls -lh "$OUT_FILE"
 echo "wrote $OUT_FILE"
 '
 
@@ -114,6 +218,7 @@ exec "$RUNTIME" run --rm \
     -e "ENGINE=$ENGINE" \
     -e "ARCH=$ARCH" \
     -e "ARTIFACT_KEY=$ARTIFACT_KEY" \
+    -e "EXL3_VERSION=$EXL3_VERSION" \
     -e "BASALT_MODELS=$BASALT_MODELS" \
     -v "$REPO_DIR:/repo:ro" \
     -v "$OUT_DIR:/out" \

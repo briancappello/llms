@@ -109,6 +109,9 @@ def _cache_restore_snippet(
             "            echo \"[engine] restoring cached artifact $cand\"",
             "            mkdir -p \"$TARGET_DIR\"",
             "            tar -xzf \"$cand\" -C \"$TARGET_DIR\"",
+            "            if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
+            "                \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            "            fi",
             "            CACHE_HIT=1",
             "            break",
             "        fi",
@@ -125,6 +128,9 @@ def _cache_restore_snippet(
             "            echo \"[engine] downloading prebuilt artifact $url\"",
             "            mkdir -p \"$TARGET_DIR\"",
             "            curl -fsSL \"$url\" | tar -xz -C \"$TARGET_DIR\"",
+            "            if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
+            "                \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            "            fi",
             "            CACHE_HIT=1",
             "            break",
             "        fi",
@@ -191,7 +197,7 @@ def engine_install_script(
             "fi",
         ])
     elif engine.id == "exllamav3":
-        cuda_tag = "cu130" if (hardware.cuda_version or "").startswith("13") else "cu128"
+        extra = "cu12" if (hardware.cuda_version or "").startswith("12") else "cu13"
         build_block = "\n".join([
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
             f"    mkdir -p {shlex.quote(target_dir)}",
@@ -199,12 +205,7 @@ def engine_install_script(
             f"        git clone --depth 1 {shlex.quote(engine.repo)} {shlex.quote(f'{target_dir}/tabbyAPI')}",
             "    fi",
             f"    uv venv --python 3.12 {shlex.quote(f'{target_dir}/.venv')}",
-            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} torch --index-url https://download.pytorch.org/whl/{cuda_tag}",
-            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} -r {shlex.quote(f'{target_dir}/tabbyAPI/requirements.txt')}",
-            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} exllamav3 || (",
-            f"        git clone --depth 1 https://github.com/turboderp-org/exllamav3 {shlex.quote(f'{remote_root}/src/exllamav3')} && "
-            f"        TORCH_CUDA_ARCH_LIST={shlex.quote(f'{int(cc)//10}.{int(cc)%10}')} uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} --no-build-isolation {shlex.quote(f'{remote_root}/src/exllamav3')}",
-            "    )",
+            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} {shlex.quote(f'{target_dir}/tabbyAPI[{extra}]')}",
             "fi",
             f"cat <<'EOF' > {shlex.quote(f'{target_dir}/run-tabby.sh')}",
             "#!/usr/bin/env bash",
@@ -219,8 +220,11 @@ def engine_install_script(
             "    *) shift ;;",
             "  esac",
             "done",
+            "if [[ -n \"$CONFIG\" ]]; then",
+            "    ln -sfn \"$CONFIG\" \"$DIR/tabbyAPI/config.yml\"",
+            "fi",
             "cd \"$DIR/tabbyAPI\"",
-            "exec \"$DIR/.venv/bin/python\" main.py --config \"$CONFIG\" --host \"$HOST\" --port \"$PORT\"",
+            "exec \"$DIR/.venv/bin/python\" main.py --host \"$HOST\" --port \"$PORT\"",
             "EOF",
             f"chmod +x {shlex.quote(f'{target_dir}/run-tabby.sh')}",
         ])
@@ -229,7 +233,8 @@ def engine_install_script(
         build_block = "\n".join([
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
             f"    mkdir -p {shlex.quote(target_dir)}",
-            "    GLIBC_VER=$(ldd --version 2>/dev/null | head -n1 | grep -oE '[0-9]+\\.[0-9]+$' || echo 0.0)",
+            "    GLIBC_VER=$(ldd --version 2>/dev/null | awk 'NR==1 && match($0, /[0-9]+\\.[0-9]+$/) { print substr($0, RSTART, RLENGTH) }')",
+            "    GLIBC_VER=${GLIBC_VER:-0.0}",
             "    USE_PREBUILT=$(python3 -c \"import sys; v=tuple(int(x) for x in sys.argv[1].split('.')); print(1 if v >= (2,38) else 0)\" \"$GLIBC_VER\")",
             "    if [[ \"$USE_PREBUILT\" -eq 1 ]]; then",
             "        REL_URL=$(curl -fsSL https://api.github.com/repos/jesdga95/basalt/releases/latest | python3 -c \"import json,sys; d=json.load(sys.stdin); print(next((a['browser_download_url'] for a in d.get('assets',[]) if 'linux-x64.tar.gz' in a['name']), ''))\")",

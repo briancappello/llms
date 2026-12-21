@@ -1,4 +1,4 @@
-"""Fit analysis and llms/llama-swap configuration planning for Colab G4."""
+"""Fit analysis and llms/llama-swap/TabbyAPI configuration planning for Colab G4."""
 
 from dataclasses import dataclass, field, replace
 import json
@@ -21,11 +21,50 @@ from .catalog import (
 DEFAULT_REMOTE_ROOT = "/content/colab-llms"
 DEFAULT_REMOTE_PORT = 18080
 DEFAULT_LOCAL_PORT = 18081
+DEFAULT_PARALLEL = 4
+DEFAULT_KV_MODE = "Q8"
 
 
 def _parse_version(text: str) -> tuple[int, ...]:
     nums = re.findall(r"\d+", text or "")
     return tuple(int(n) for n in nums) if nums else ()
+
+
+def parse_ctx_tokens(raw: str | int) -> int:
+    """Parse integer or K/M shorthand (e.g. '768k' -> 786432, '1m' -> 1048576)."""
+    if isinstance(raw, int):
+        if raw < 1:
+            raise ManagerError(f"context length must be positive, got {raw}")
+        return raw
+    text = str(raw).strip().lower()
+    m = re.fullmatch(r"(\d+)\s*([km]?)", text)
+    if not m:
+        raise ManagerError(f"invalid context length {raw!r} (examples: 1m, 768k, 1048576)")
+    val = int(m.group(1))
+    unit = m.group(2)
+    if unit == "k":
+        val *= 1024
+    elif unit == "m":
+        val *= 1024 * 1024
+    if val < 1:
+        raise ManagerError(f"context length must be positive, got {raw!r}")
+    return val
+
+
+def _kv_scale_factor(kv_mode: str) -> float:
+    mode = kv_mode.strip().upper()
+    if mode == "FP16":
+        return 2.0
+    if mode in ("Q8", "8,8"):
+        return 1.0
+    if mode in ("Q6", "6,6"):
+        return 0.75
+    if mode in ("Q4", "4,4"):
+        return 0.5
+    m = re.fullmatch(r"(\d+),(\d+)", mode)
+    if m:
+        return (int(m.group(1)) + int(m.group(2))) / 16.0
+    return 1.0
 
 
 @dataclass(frozen=True)
@@ -37,6 +76,14 @@ class Selection:
     file: str | None = None
     revision: str | None = None
     ctx: int | None = None
+    parallel: int | None = None
+    kv_mode: str = DEFAULT_KV_MODE
+    cpu_moe_split_experts: int | None = None
+    sparse_kv_sysmem_layers: int = 0
+    sysmem_kv_cache_mib: int = 32768
+    sysmem_recurrent_cache_mib: int = 16384
+    enable_mtp: bool = True
+    hybrid_draft_tokens: int = 16
     extra_args: tuple[str, ...] = ()
     entry_name: str | None = None
     keep_gguf_after_convert: bool = False
@@ -47,6 +94,8 @@ class FitReport:
     status: str  # "vram-only" | "vram+ram-offload" | "tight-warning" | "overflow"
     required_disk_gib: float
     available_disk_gib: float
+    estimated_kv_gib: float
+    estimated_total_mem_gib: float
     vram_gib: float
     ram_gib: float
     needs_basalt_convert: bool
@@ -66,6 +115,14 @@ class ResolvedTarget:
     variant: QuantVariant
     engine: EngineSpec
     ctx: int
+    parallel: int
+    kv_mode: str
+    cpu_moe_split_experts: int | None
+    sparse_kv_sysmem_layers: int
+    sysmem_kv_cache_mib: int
+    sysmem_recurrent_cache_mib: int
+    enable_mtp: bool
+    hybrid_draft_tokens: int
     extra_args: tuple[str, ...]
     needs_basalt_convert: bool
     keep_gguf_after_convert: bool
@@ -112,15 +169,24 @@ class ProvisionPlan:
                     "model": t.profile.id,
                     "engine": t.engine.id,
                     "quant": t.variant.id,
+                    "abliterated": t.variant.abliterated,
                     "repo": t.variant.repo,
                     "revision": t.variant.revision,
                     "file": t.variant.file,
                     "ctx": t.ctx,
+                    "parallel": t.parallel,
+                    "total_cache_tokens": t.ctx * t.parallel,
+                    "kv_mode": t.kv_mode,
+                    "cpu_moe_split_experts": t.cpu_moe_split_experts,
+                    "enable_mtp": t.enable_mtp and t.variant.has_mtp,
+                    "hybrid_draft_tokens": t.hybrid_draft_tokens,
                     "needs_basalt_convert": t.needs_basalt_convert,
                     "fit": {
                         "status": t.fit.status,
                         "required_disk_gib": t.fit.required_disk_gib,
                         "available_disk_gib": t.fit.available_disk_gib,
+                        "estimated_kv_gib": t.fit.estimated_kv_gib,
+                        "estimated_total_mem_gib": t.fit.estimated_total_mem_gib,
                         "needs_source_build_for_glibc": t.fit.needs_source_build_for_glibc,
                         "warnings": list(t.fit.warnings),
                         "errors": list(t.fit.errors),
@@ -151,15 +217,34 @@ def parse_target_spec(spec: str) -> Selection:
     return Selection(model=model, engine=engine or None, quant=quant or None)
 
 
-def evaluate_fit(engine: EngineSpec, variant: QuantVariant, hardware: HardwareSpec,
-                 *, keep_gguf_after_convert: bool = False) -> FitReport:
+def evaluate_fit(
+    profile: ModelProfile,
+    engine: EngineSpec,
+    variant: QuantVariant,
+    hardware: HardwareSpec,
+    *,
+    ctx: int,
+    parallel: int,
+    kv_mode: str = DEFAULT_KV_MODE,
+    keep_gguf_after_convert: bool = False,
+) -> FitReport:
     needs_convert = engine.id == "basalt" and variant.format == "gguf"
-    # Converting GGUF -> .basalt transiently holds both files unless streamed;
-    # keep 10 GiB headroom for binaries, venvs, and logs.
     disk_multiplier = 2.05 if needs_convert else 1.05
     required_disk = round(variant.disk_gib * disk_multiplier + (10.0 if variant.disk_gib > 1.0 else 0.5), 1)
+
+    total_tokens = ctx * parallel
+    kv_gib = round((total_tokens * profile.kv_kib_per_token_q8 * _kv_scale_factor(kv_mode)) / (1024.0 * 1024.0), 1)
+    if engine.id == "mock":
+        kv_gib = 0.0
+    total_mem_gib = round(variant.total_mem_gib + kv_gib, 1)
+
     warnings = []
     errors = []
+
+    if engine.id == "basalt" and profile.family == "glm5next" and parallel > 1:
+        warnings.append(
+            f"basalt glm5next currently supports 1 sequence slot only (requested parallel={parallel}); use exllamav3 or llama.cpp for multi-session concurrency"
+        )
 
     needs_source_build = False
     if hardware.glibc_version and engine.min_glibc:
@@ -181,21 +266,26 @@ def evaluate_fit(engine: EngineSpec, variant: QuantVariant, hardware: HardwareSp
             f"tight disk budget: needs ~{required_disk:.1f} GiB of {hardware.disk_free_gib:.1f} GiB free"
         )
 
-    total_capacity = hardware.vram_gib + hardware.ram_gib * 0.90
+    total_capacity = hardware.vram_gib + hardware.ram_gib * 0.92
     if variant.min_vram_gib > hardware.vram_gib:
         errors.append(
             f"VRAM shortfall: {variant.id} needs >= {variant.min_vram_gib:.1f} GiB VRAM, "
             f"host has {hardware.vram_gib:.1f} GiB"
         )
-    if variant.total_mem_gib > total_capacity:
+    if total_mem_gib > total_capacity:
         warnings.append(
-            f"weights ({variant.total_mem_gib:.1f} GiB) exceed VRAM+RAM ({total_capacity:.1f} GiB); "
-            "cold experts/tables will spill to SSD"
+            f"weights + {parallel}x{ctx // 1024}K {kv_mode} KV (~{total_mem_gib:.1f} GiB) exceed "
+            f"VRAM+RAM budget ({total_capacity:.1f} GiB); consider --ctx 768k or --kv-mode 8,6"
+        )
+    elif total_mem_gib > total_capacity * 0.90:
+        warnings.append(
+            f"tight memory budget (~{total_mem_gib:.1f} GiB of {total_capacity:.1f} GiB VRAM+RAM); "
+            "if OOM occurs under 4x load, drop to --ctx 768k or --kv-mode 8,6"
         )
 
     if errors:
         status = "overflow"
-    elif variant.total_mem_gib <= hardware.vram_gib * 0.98:
+    elif total_mem_gib <= hardware.vram_gib * 0.98:
         status = "vram-only"
     elif warnings:
         status = "tight-warning"
@@ -209,6 +299,8 @@ def evaluate_fit(engine: EngineSpec, variant: QuantVariant, hardware: HardwareSp
         status=status,
         required_disk_gib=required_disk,
         available_disk_gib=hardware.disk_free_gib,
+        estimated_kv_gib=kv_gib,
+        estimated_total_mem_gib=total_mem_gib,
         vram_gib=hardware.vram_gib,
         ram_gib=hardware.ram_gib,
         needs_basalt_convert=needs_convert,
@@ -232,7 +324,7 @@ def _model_artifact_path(remote_root: str, entry_name: str, engine: EngineSpec, 
 
 def _build_header_yaml(hardware: HardwareSpec) -> str:
     header = {
-        "healthCheckTimeout": 900,
+        "healthCheckTimeout": 1200,
         "logLevel": "info",
         "startPort": 10001,
         "globalTTL": 0,
@@ -283,7 +375,7 @@ def _registry_entry(remote_root: str, target: ResolvedTarget, *, is_default: boo
         "trained_ctx": profile.trained_ctx,
         "ctx": target.ctx,
         "output_tokens": profile.output_tokens,
-        "parallel": 1,
+        "parallel": target.parallel,
         "kv_unified": True,
     }
     if is_default:
@@ -294,6 +386,9 @@ def _registry_entry(remote_root: str, target: ResolvedTarget, *, is_default: boo
     extra = list(variant.extra_args_by_engine.get(engine.id, ())) + list(target.extra_args)
     if engine.kind == "llama.cpp":
         entry["path"] = model_path
+        if target.parallel > 1:
+            entry["ctx"] = target.ctx * target.parallel
+            entry["kv_unified"] = False
         if extra:
             entry["extra_args"] = extra
     elif engine.id == "basalt":
@@ -362,6 +457,15 @@ def plan_provision(
         ctx = sel.ctx or profile.default_ctx
         if ctx < 1:
             raise ManagerError(f"context length must be positive, got {ctx}")
+        parallel = sel.parallel if sel.parallel is not None else (1 if engine.id == "mock" else DEFAULT_PARALLEL)
+        if parallel < 1:
+            raise ManagerError(f"parallel sessions must be positive, got {parallel}")
+
+        cpu_split = (
+            sel.cpu_moe_split_experts
+            if sel.cpu_moe_split_experts is not None
+            else variant.cpu_moe_split_experts
+        )
 
         base_name = sel.entry_name or (
             profile.id if len(selections) == 1 else f"{profile.id}-{engine.id}"
@@ -371,7 +475,16 @@ def plan_provision(
             entry_name = f"{entry_name}-{len(seen_names) + 1}"
         seen_names.add(entry_name)
 
-        fit = evaluate_fit(engine, variant, hardware, keep_gguf_after_convert=sel.keep_gguf_after_convert)
+        fit = evaluate_fit(
+            profile,
+            engine,
+            variant,
+            hardware,
+            ctx=ctx,
+            parallel=parallel,
+            kv_mode=sel.kv_mode,
+            keep_gguf_after_convert=sel.keep_gguf_after_convert,
+        )
         total_disk_gib += fit.required_disk_gib
         all_warnings.extend(fit.warnings)
         all_errors.extend(fit.errors)
@@ -385,6 +498,14 @@ def plan_provision(
                 variant=variant,
                 engine=engine,
                 ctx=ctx,
+                parallel=parallel,
+                kv_mode=sel.kv_mode,
+                cpu_moe_split_experts=cpu_split,
+                sparse_kv_sysmem_layers=sel.sparse_kv_sysmem_layers,
+                sysmem_kv_cache_mib=sel.sysmem_kv_cache_mib,
+                sysmem_recurrent_cache_mib=sel.sysmem_recurrent_cache_mib,
+                enable_mtp=sel.enable_mtp,
+                hybrid_draft_tokens=sel.hybrid_draft_tokens,
                 extra_args=tuple(sel.extra_args),
                 needs_basalt_convert=fit.needs_basalt_convert,
                 keep_gguf_after_convert=sel.keep_gguf_after_convert,
@@ -428,7 +549,6 @@ def plan_provision(
     }
     header_yaml = _build_header_yaml(hardware)
 
-    # Validate the generated settings + registry against llms's real Settings and render_config.
     settings_obj = Settings(config_dir=Path(config_dir), **settings_dict)
     rendered_swap_yaml = render_config(registry_dict, header_yaml, settings_obj)
 
@@ -446,12 +566,82 @@ def plan_provision(
     )
 
 
+def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
+    """Build a TabbyAPI config.yml tuned for long-context agentic coding + MoE streaming."""
+    total_cache_tokens = ((target.ctx * target.parallel + 255) // 256) * 256
+    model_cfg: dict = {
+        "model_dir": f"{remote_root}/models",
+        "model_name": target.entry_name,
+        "served_model_name": target.entry_name,
+        "backend": "exllamav3",
+        "max_seq_len": target.ctx,
+        "cache_size": total_cache_tokens,
+        "cache_mode": target.kv_mode,
+        "max_batch_size": target.parallel,
+        "gpu_split_auto": True,
+        "autosplit_reserve": [2048],
+        "chunk_size": 2048,
+        "shared_chunk_size": 1024,
+        "prefill_cooldown": 1,
+        "output_chunking": True,
+        "recurrent_checkpoint_interval": 16384,
+        "reasoning": True,
+        "tool_calls_in_reasoning": True,
+        "tool_format": "auto",
+    }
+    if target.cpu_moe_split_experts and target.cpu_moe_split_experts > 0:
+        model_cfg["cpu_moe_split_experts"] = target.cpu_moe_split_experts
+        model_cfg["cpu_moe_pinned_arena"] = True
+    if target.sparse_kv_sysmem_layers > 0:
+        model_cfg["sparse_kv_sysmem_layers"] = target.sparse_kv_sysmem_layers
+
+    use_mtp = target.enable_mtp and target.variant.has_mtp
+    draft_cfg: dict = {
+        "draft_mode": "mtp" if use_mtp else "disabled",
+        "hybrid_draft_tokens": target.hybrid_draft_tokens,
+    }
+    if use_mtp:
+        draft_cfg.update({
+            "draft_num_tokens": 4,
+            "dynamic_draft": True,
+            "draft_confidence": 0.4,
+            "draft_max_rows": max(4, target.parallel * 3),
+        })
+
+    memory_cfg: dict = {
+        "sysmem_recurrent_cache": target.sysmem_recurrent_cache_mib,
+        "sysmem_kv_cache": target.sysmem_kv_cache_mib,
+        "cuda_malloc_async": True,
+    }
+
+    return {
+        "network": {
+            "host": "127.0.0.1",
+            "disable_auth": True,
+            "api_servers": ["OAI"],
+            "web_ui": False,
+        },
+        "logging": {
+            "log_live_status": False,
+            "log_timestamps": True,
+        },
+        "model": model_cfg,
+        "draft_model": draft_cfg,
+        "memory": memory_cfg,
+    }
+
+
 def render_engine_run_configs(plan: ProvisionPlan) -> dict[str, str]:
-    """Generate per-model engine config files (Basalt JSON, Strata JSON, TabbyAPI YAML)."""
+    """Generate per-model engine config files (TabbyAPI YAML, Basalt JSON, Strata JSON)."""
     files: dict[str, str] = {}
     for target in plan.targets:
         model_path = _model_artifact_path(plan.remote_root, target.entry_name, target.engine, target.variant)
-        if target.engine.id == "basalt":
+        if target.engine.id == "exllamav3":
+            cfg = build_tabby_config(plan.remote_root, target)
+            files[f"{plan.remote_root}/config/exllamav3/{target.entry_name}.yml"] = yaml.safe_dump(
+                cfg, sort_keys=False
+            )
+        elif target.engine.id == "basalt":
             cfg = {
                 "version": 2,
                 "models": [
@@ -490,19 +680,5 @@ def render_engine_run_configs(plan: ProvisionPlan) -> dict[str, str]:
             }
             files[f"{plan.remote_root}/config/strata/{target.entry_name}.json"] = (
                 json.dumps(cfg, indent=2) + "\n"
-            )
-        elif target.engine.id == "exllamav3":
-            cfg = {
-                "network": {"host": "127.0.0.1", "disable_auth": True},
-                "model": {
-                    "model_dir": f"{plan.remote_root}/models",
-                    "model_name": target.entry_name,
-                    "max_seq_len": target.ctx,
-                    "cache_mode": "Q8",
-                    "autosplit_reserve": [2048],
-                },
-            }
-            files[f"{plan.remote_root}/config/exllamav3/{target.entry_name}.yml"] = yaml.safe_dump(
-                cfg, sort_keys=False
             )
     return files
