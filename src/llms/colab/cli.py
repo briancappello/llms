@@ -69,6 +69,7 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     up.add_argument("--artifact-url", help="base HTTP(S) URL for prebuilt engine tarballs")
     up.add_argument("--gdrive-cache", action="store_true", help="stream prebuilt artifacts from Google Drive using colab-cli OAuth2 token")
     up.add_argument("--gdrive-folder", default=DEFAULT_CACHE_FOLDER, help="Google Drive cache folder name")
+    up.add_argument("--gdrive-quota-project", default=os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"), help="GCP quota project ID with Drive API enabled (X-Goog-User-Project)")
     up.add_argument("--no-build", action="store_true", help="fail instead of falling back to on-VM compilation")
     up.add_argument("--save-artifacts", action="store_true", help="save freshly built engines back to --remote-cache-dir")
     up.add_argument("--force", action="store_true", help="proceed even if fit checks report disk/VRAM shortfall")
@@ -95,11 +96,13 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     cp = sub.add_parser("cache-push", help="upload a local engine artifact tarball to Google Drive cache")
     cp.add_argument("path", help="local artifact tarball path")
     cp.add_argument("--folder", default=DEFAULT_CACHE_FOLDER)
+    cp.add_argument("--quota-project", default=os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
     cp.add_argument("--overwrite", action="store_true")
     cp.add_argument("--json", action="store_true")
 
     cl = sub.add_parser("cache-list", help="list cached engine artifacts in Google Drive")
     cl.add_argument("--folder", default=DEFAULT_CACHE_FOLDER)
+    cl.add_argument("--quota-project", default=os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
     cl.add_argument("--json", action="store_true")
 
     return colab
@@ -286,6 +289,7 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
             artifact_url=args.artifact_url,
             gdrive_cache=args.gdrive_cache,
             gdrive_folder=args.gdrive_folder,
+            gdrive_quota_project=args.gdrive_quota_project,
             no_build=args.no_build,
             save_artifacts=args.save_artifacts,
             force=args.force,
@@ -359,7 +363,12 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
         token = get_access_token()
         logger = (lambda msg: print(msg, file=sys.stderr)) if args.json else print
         uploaded = upload_file_resumable(
-            token, args.path, folder_name=args.folder, overwrite=args.overwrite, log=logger
+            token,
+            args.path,
+            folder_name=args.folder,
+            quota_project=args.quota_project,
+            overwrite=args.overwrite,
+            log=logger,
         )
         if args.json:
             print(json.dumps(uploaded, indent=2))
@@ -369,7 +378,7 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
 
     if cmd == "cache-list":
         token = get_access_token()
-        files = list_cached_files(token, folder_name=args.folder)
+        files = list_cached_files(token, folder_name=args.folder, quota_project=args.quota_project)
         if args.json:
             print(json.dumps({"folder": args.folder, "files": files}, indent=2))
         elif not files:
