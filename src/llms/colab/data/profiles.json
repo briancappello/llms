@@ -1,0 +1,320 @@
+{
+  "schema_version": 1,
+  "hardware_presets": {
+    "colab-g4": {
+      "name": "colab-g4",
+      "gpu_name": "NVIDIA RTX PRO 6000 Blackwell",
+      "compute_capability": "120",
+      "vram_gib": 96.0,
+      "ram_gib": 177.0,
+      "disk_free_gib": 225.0
+    }
+  },
+  "engines": {
+    "llama.cpp": {
+      "id": "llama.cpp",
+      "aliases": ["llamacpp", "llama-cpp", "llama-cuda"],
+      "kind": "llama.cpp",
+      "formats": ["gguf"],
+      "artifact_key": "llama.cpp-cuda-sm120",
+      "repo": "https://github.com/ggml-org/llama.cpp",
+      "default_ref": "master",
+      "min_glibc": "2.35",
+      "server_relpath": "engines/llama.cpp/bin/llama-server",
+      "engine_args": ["-ngl", "999"],
+      "mtp_args": ["--spec-type", "draft-mtp", "--spec-draft-n-max", "3"],
+      "check_endpoint": "/health",
+      "notes": "Upstream llama.cpp CUDA sm_120 build via llms bin/build-engine."
+    },
+    "exllamav3": {
+      "id": "exllamav3",
+      "aliases": ["exl3", "tabbyapi", "tabby"],
+      "kind": "custom",
+      "formats": ["exl3"],
+      "artifact_key": "exllamav3-tabbyapi-cu13-sm120",
+      "repo": "https://github.com/theroyallab/tabbyAPI",
+      "default_ref": "main",
+      "min_glibc": "2.35",
+      "server_relpath": "engines/exllamav3/run-tabby.sh",
+      "engine_args": [],
+      "check_endpoint": "/health",
+      "notes": "ExLlamaV3 served via TabbyAPI (OpenAI-compatible) behind llama-swap."
+    },
+    "basalt": {
+      "id": "basalt",
+      "aliases": ["basalt-blackwell"],
+      "kind": "custom",
+      "formats": ["basalt", "gguf"],
+      "artifact_key": "basalt-sm120",
+      "repo": "https://github.com/jesdga95/basalt",
+      "default_ref": "main",
+      "min_glibc": "2.38",
+      "server_relpath": "engines/basalt/run-basalt.sh",
+      "engine_args": [],
+      "check_endpoint": "/health",
+      "notes": "Blackwell sm_120 MoE engine; prebuilt releases require glibc 2.38+ (Ubuntu 24.04), falls back to source build on Ubuntu 22.04."
+    },
+    "strata": {
+      "id": "strata",
+      "aliases": ["strata-cuda"],
+      "kind": "custom",
+      "formats": ["gguf"],
+      "artifact_key": "strata-cuda-sm120",
+      "repo": "https://github.com/Niko1221/Strata",
+      "default_ref": "main",
+      "min_glibc": "2.35",
+      "server_relpath": "engines/strata/run-strata.sh",
+      "engine_args": [],
+      "check_endpoint": "/health",
+      "notes": "Strata tiered VRAM/RAM/NVMe MoE engine built with CUDA sm_120."
+    },
+    "mock": {
+      "id": "mock",
+      "aliases": ["stub", "local-mock"],
+      "kind": "custom",
+      "formats": ["mock"],
+      "artifact_key": "mock-server",
+      "repo": "",
+      "default_ref": "",
+      "min_glibc": "2.17",
+      "server_relpath": "engines/mock/run-mock.sh",
+      "engine_args": [],
+      "check_endpoint": "/health",
+      "notes": "Zero-dependency local OpenAI-compatible stub server for offline and container E2E tests."
+    }
+  },
+  "models": {
+    "deepseek-v4.1-flash-1214": {
+      "id": "deepseek-v4.1-flash-1214",
+      "aliases": ["deepseek", "ds4.1", "ds41", "ds41-1214", "deepseek-v4.1-flash"],
+      "display": "DeepSeek-V4.1-Flash (rev 1214)",
+      "family": "deepseek41",
+      "arch": "deepseek41",
+      "basalt_model_id": "deepseek41",
+      "trained_ctx": 1048576,
+      "default_ctx": 131072,
+      "output_tokens": 32768,
+      "reasoning": {
+        "effort": ["none", "low", "medium", "high", "max"],
+        "default": "medium"
+      },
+      "default_quant": "exl3:2.0bpw",
+      "variants": {
+        "exl3:2.0bpw": {
+          "format": "exl3",
+          "quant": "EXL3-2.0bpw",
+          "repo": "sfxnz/DeepSeek-V4.1-Flash-EXL3",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 135.0,
+          "min_vram_gib": 80.0,
+          "total_mem_gib": 145.0,
+          "env": {"EXL3_SKIP_ENGRAM_COPY": "1"},
+          "notes": "Compact 2.0bpw EXL3 quant with external SSD-backed Engram lookups."
+        },
+        "exl3:2.5bpw": {
+          "format": "exl3",
+          "quant": "EXL3-2.5bpw",
+          "repo": "Mia-AiLab/DeepSeek-V4.1-Flash-1214-2xRTX-PRO-6000",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 185.0,
+          "min_vram_gib": 88.0,
+          "total_mem_gib": 195.0,
+          "env": {"EXL3_SKIP_ENGRAM_COPY": "1"},
+          "notes": "2.5bpw EXL3 quant; fits G4 VRAM+RAM when disk headroom is sufficient."
+        },
+        "gguf:ud-iq1-m": {
+          "format": "gguf",
+          "quant": "UD-IQ1_M",
+          "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+          "revision": "main",
+          "engines": ["basalt", "llama.cpp", "strata"],
+          "disk_gib": 260.0,
+          "min_vram_gib": 48.0,
+          "total_mem_gib": 210.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--reasoning-preserve", "--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
+            "basalt": ["--kv fp8", "--ple-io direct"]
+          },
+          "notes": "Unsloth rev 1214 UD-IQ1_M GGUF (~260 GiB); requires large disk or external cache."
+        },
+        "gguf:ud-iq2-xxs": {
+          "format": "gguf",
+          "quant": "UD-IQ2_XXS",
+          "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+          "revision": "main",
+          "engines": ["basalt", "llama.cpp", "strata"],
+          "disk_gib": 285.0,
+          "min_vram_gib": 48.0,
+          "total_mem_gib": 235.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--reasoning-preserve", "--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
+            "basalt": ["--kv fp8", "--ple-io direct"]
+          },
+          "notes": "Unsloth rev 1214 UD-IQ2_XXS GGUF (~285 GiB); higher fidelity, needs >295 GiB disk."
+        }
+      }
+    },
+    "glm-5.3-flash": {
+      "id": "glm-5.3-flash",
+      "aliases": ["glm", "glm53", "glm-5.3"],
+      "display": "GLM-5.3-Flash (320B-A18B)",
+      "family": "glm5next",
+      "arch": "glm5-next",
+      "basalt_model_id": "glm5next",
+      "trained_ctx": 202752,
+      "default_ctx": 131072,
+      "output_tokens": 32768,
+      "reasoning": {
+        "toggle": "enable_thinking",
+        "default": "on"
+      },
+      "default_quant": "gguf:ud-iq1-s",
+      "variants": {
+        "gguf:ud-iq1-s": {
+          "format": "gguf",
+          "quant": "UD-IQ1_S",
+          "repo": "unsloth/GLM-5.3-Flash-GGUF",
+          "revision": "main",
+          "engines": ["basalt", "llama.cpp", "strata"],
+          "disk_gib": 93.0,
+          "min_vram_gib": 24.0,
+          "total_mem_gib": 100.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
+            "basalt": ["--kv fp16"]
+          },
+          "notes": "Unsloth UD-IQ1_S (~93 GiB); converts to .basalt or runs directly in llama.cpp/strata."
+        },
+        "gguf:ud-iq2-xxs": {
+          "format": "gguf",
+          "quant": "UD-IQ2_XXS",
+          "repo": "unsloth/GLM-5.3-Flash-GGUF",
+          "revision": "main",
+          "engines": ["basalt", "llama.cpp", "strata"],
+          "disk_gib": 112.0,
+          "min_vram_gib": 24.0,
+          "total_mem_gib": 120.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--temp 1.0", "--top-p 0.95", "--min-p 0.0"],
+            "basalt": ["--kv fp16"]
+          },
+          "notes": "Unsloth UD-IQ2_XXS (~112 GiB); fits G4 VRAM+RAM comfortably."
+        },
+        "exl3:2.33bpw": {
+          "format": "exl3",
+          "quant": "EXL3-2.33bpw",
+          "repo": "Mia-AiLab/GLM-5.3-Flash-EXL3-2.33bpw",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 96.0,
+          "min_vram_gib": 88.0,
+          "total_mem_gib": 102.0,
+          "notes": "2.33bpw EXL3 quant sized for 96 GiB Blackwell cards."
+        },
+        "exl3:turboderp": {
+          "format": "exl3",
+          "quant": "EXL3",
+          "repo": "turboderp/GLM-5.3-Flash-exl3",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 105.0,
+          "min_vram_gib": 88.0,
+          "total_mem_gib": 112.0,
+          "notes": "Upstream turboderp EXL3 repo (use --revision to select a specific bpw branch)."
+        }
+      }
+    },
+    "nemochonk-flash": {
+      "id": "nemochonk-flash",
+      "aliases": ["nemochonk", "nc-flash", "mistral5-flash"],
+      "display": "NemoChonk-Flash (422B-A24B)",
+      "family": "mistral5",
+      "arch": "nemochonk",
+      "basalt_model_id": "",
+      "trained_ctx": 1048576,
+      "default_ctx": 131072,
+      "output_tokens": 32768,
+      "reasoning": {
+        "effort": ["none", "low", "medium", "high"],
+        "default": "medium"
+      },
+      "default_quant": "exl3:1.75bpw",
+      "variants": {
+        "exl3:1.75bpw": {
+          "format": "exl3",
+          "quant": "EXL3-1.75bpw",
+          "repo": "Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-1.75bpw",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 92.0,
+          "min_vram_gib": 90.0,
+          "total_mem_gib": 94.0,
+          "notes": "1.75bpw EXL3 quant sized to fit inside a single 96 GiB RTX PRO 6000."
+        },
+        "exl3:3.0bpw": {
+          "format": "exl3",
+          "quant": "EXL3-3.0bpw",
+          "repo": "Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw",
+          "revision": "main",
+          "engines": ["exllamav3"],
+          "disk_gib": 158.0,
+          "min_vram_gib": 88.0,
+          "total_mem_gib": 168.0,
+          "notes": "3.0bpw EXL3 quant; requires VRAM + host RAM offload on a single G4."
+        },
+        "gguf:ud-iq1-s": {
+          "format": "gguf",
+          "quant": "UD-IQ1_S",
+          "repo": "unsloth/NemoChonk-Flash-422B-A24B-Preview-GGUF",
+          "revision": "main",
+          "engines": ["llama.cpp", "strata"],
+          "disk_gib": 115.0,
+          "min_vram_gib": 40.0,
+          "total_mem_gib": 125.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--temp 0.7", "--top-p 0.95", "--min-p 0.0"]
+          },
+          "notes": "Compact GGUF quant for llama.cpp/strata with VRAM + host RAM MoE offload (override --repo if needed)."
+        }
+      }
+    },
+    "tiny-smoke": {
+      "id": "tiny-smoke",
+      "aliases": ["smoke", "test"],
+      "display": "Tiny Smoke Model (Local E2E)",
+      "family": "generic",
+      "arch": "generic",
+      "basalt_model_id": "",
+      "trained_ctx": 32768,
+      "default_ctx": 8192,
+      "output_tokens": 4096,
+      "default_quant": "mock:echo",
+      "variants": {
+        "mock:echo": {
+          "format": "mock",
+          "quant": "MOCK",
+          "repo": "",
+          "revision": "",
+          "engines": ["mock"],
+          "disk_gib": 0.01,
+          "min_vram_gib": 0.0,
+          "total_mem_gib": 0.1,
+          "notes": "Zero-download OpenAI stub model for local container E2E verification."
+        },
+        "gguf:q4-k-m": {
+          "format": "gguf",
+          "quant": "Q4_K_M",
+          "repo": "bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+          "revision": "main",
+          "engines": ["llama.cpp"],
+          "disk_gib": 0.4,
+          "min_vram_gib": 1.0,
+          "total_mem_gib": 1.0,
+          "notes": "Tiny real GGUF for live llama.cpp smoke testing."
+        }
+      }
+    }
+  }
+}
