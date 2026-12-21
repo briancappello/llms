@@ -184,21 +184,33 @@ class ColabTransport(Transport):
     def _base_ssh(self) -> list[str]:
         return _ssh_common_args(identity=self.identity, proxy_command=self._proxy_command())
 
+    def _clean_env(self) -> dict[str, str]:
+        env = dict(os.environ)
+        if env.get("PYTHON_KEYRING_BACKEND") == "keyring.backends.null.Keyring":
+            env.pop("PYTHON_KEYRING_BACKEND", None)
+        return env
+
     def session_exists(self) -> bool:
-        proc = self.runner([self.colab_bin, "status", "-s", self.session], capture_output=True, text=True)
+        proc = self.runner(
+            [self.colab_bin, "status", "-s", self.session],
+            capture_output=True, text=True, env=self._clean_env(),
+        )
         return proc.returncode == 0
 
     def ensure_instance(self) -> None:
         if self.reuse and self.session_exists():
             return
         cmd = [self.colab_bin, "new", "-s", self.session, "--gpu", self.gpu]
-        proc = self.runner(cmd, capture_output=True, text=True)
+        proc = self.runner(cmd, capture_output=True, text=True, env=self._clean_env())
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout).strip()
             raise ManagerError(f"failed to provision Colab {self.gpu} session {self.session!r}: {detail}")
 
     def stop_instance(self) -> None:
-        proc = self.runner([self.colab_bin, "stop", "-s", self.session], capture_output=True, text=True)
+        proc = self.runner(
+            [self.colab_bin, "stop", "-s", self.session],
+            capture_output=True, text=True, env=self._clean_env(),
+        )
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout).strip()
             raise ManagerError(f"failed to stop Colab session {self.session!r}: {detail}")
@@ -207,7 +219,9 @@ class ColabTransport(Transport):
              check: bool = True, timeout: int | None = None) -> CommandResult:
         payload = "set -euo pipefail\n" + _env_prefix(env) + script + "\n"
         cmd = [*self._base_ssh(), "root@colab", "bash", "-s"]
-        proc = self.runner(cmd, input=payload, capture_output=True, text=True, timeout=timeout)
+        proc = self.runner(
+            cmd, input=payload, capture_output=True, text=True, timeout=timeout, env=self._clean_env()
+        )
         res = CommandResult(proc.returncode, proc.stdout or "", proc.stderr or "")
         if check and res.returncode != 0:
             detail = (res.stderr or res.stdout).strip()
@@ -219,7 +233,7 @@ class ColabTransport(Transport):
         dest = shlex.quote(remote_path)
         remote_cmd = f"mkdir -p {parent} && cat > {dest}.tmp && chmod {mode:o} {dest}.tmp && mv -f {dest}.tmp {dest}"
         cmd = [*self._base_ssh(), "root@colab", remote_cmd]
-        proc = self.runner(cmd, input=data, capture_output=True)
+        proc = self.runner(cmd, input=data, capture_output=True, env=self._clean_env())
         if proc.returncode != 0:
             stderr = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
             raise ManagerError(f"Colab upload to {remote_path} failed: {stderr}")
@@ -243,4 +257,5 @@ class ColabTransport(Transport):
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
                 close_fds=True,
+                env=self._clean_env(),
             )

@@ -9,6 +9,7 @@ import sys
 
 from ..errors import ManagerError
 from .catalog import DEFAULT_G4_HARDWARE, HardwareSpec, load_catalog
+from .gdrive import DEFAULT_CACHE_FOLDER, get_access_token, list_cached_files, upload_file_resumable
 from .planner import (
     DEFAULT_KV_MODE,
     DEFAULT_LOCAL_PORT,
@@ -66,6 +67,8 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     up.add_argument("--artifact-dir", help="local directory of prebuilt engine tarballs to upload on match")
     up.add_argument("--remote-cache-dir", help="remote cache directory (e.g. /content/drive/MyDrive/colab-llms-cache)")
     up.add_argument("--artifact-url", help="base HTTP(S) URL for prebuilt engine tarballs")
+    up.add_argument("--gdrive-cache", action="store_true", help="stream prebuilt artifacts from Google Drive using colab-cli OAuth2 token")
+    up.add_argument("--gdrive-folder", default=DEFAULT_CACHE_FOLDER, help="Google Drive cache folder name")
     up.add_argument("--no-build", action="store_true", help="fail instead of falling back to on-VM compilation")
     up.add_argument("--save-artifacts", action="store_true", help="save freshly built engines back to --remote-cache-dir")
     up.add_argument("--force", action="store_true", help="proceed even if fit checks report disk/VRAM shortfall")
@@ -88,6 +91,16 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     down.add_argument("--ssh-target", help="direct SSH user@host[:port] override")
     down.add_argument("-i", "--identity", help="SSH private key path")
     down.add_argument("--json", action="store_true")
+
+    cp = sub.add_parser("cache-push", help="upload a local engine artifact tarball to Google Drive cache")
+    cp.add_argument("path", help="local artifact tarball path")
+    cp.add_argument("--folder", default=DEFAULT_CACHE_FOLDER)
+    cp.add_argument("--overwrite", action="store_true")
+    cp.add_argument("--json", action="store_true")
+
+    cl = sub.add_parser("cache-list", help="list cached engine artifacts in Google Drive")
+    cl.add_argument("--folder", default=DEFAULT_CACHE_FOLDER)
+    cl.add_argument("--json", action="store_true")
 
     return colab
 
@@ -271,6 +284,8 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
             artifact_dir=Path(args.artifact_dir) if args.artifact_dir else None,
             remote_cache_dir=args.remote_cache_dir,
             artifact_url=args.artifact_url,
+            gdrive_cache=args.gdrive_cache,
+            gdrive_folder=args.gdrive_folder,
             no_build=args.no_build,
             save_artifacts=args.save_artifacts,
             force=args.force,
@@ -338,6 +353,30 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
             print(json.dumps(result, indent=2))
         else:
             print(f"stopped session {args.session} (removed_endpoint={result['removed_endpoint']})")
+        return 0
+
+    if cmd == "cache-push":
+        token = get_access_token()
+        logger = (lambda msg: print(msg, file=sys.stderr)) if args.json else print
+        uploaded = upload_file_resumable(
+            token, args.path, folder_name=args.folder, overwrite=args.overwrite, log=logger
+        )
+        if args.json:
+            print(json.dumps(uploaded, indent=2))
+        else:
+            print(f"cached: {uploaded['name']} ({uploaded['size'] / (1024**2):.1f} MiB) id={uploaded['id']}")
+        return 0
+
+    if cmd == "cache-list":
+        token = get_access_token()
+        files = list_cached_files(token, folder_name=args.folder)
+        if args.json:
+            print(json.dumps({"folder": args.folder, "files": files}, indent=2))
+        elif not files:
+            print(f"no cached artifacts in Google Drive folder {args.folder!r}")
+        else:
+            for item in files:
+                print(f"{item['name']}  {item['size'] / (1024**2):.1f} MiB  id={item['id']}  {item['modifiedTime']}")
         return 0
 
     raise ManagerError(f"unknown colab command: {cmd!r}")

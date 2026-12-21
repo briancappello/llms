@@ -14,6 +14,7 @@ dependencies = ["PyYAML>=6.0.2,<7", "huggingface-hub>=0.27,<2"]
 
 [project.optional-dependencies]
 gguf = ["gguf>=0.14,<1"]
+colab = ["keyring>=25"]
 
 [project.scripts]
 llms = "llms.cli:main"

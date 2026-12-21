@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
 if command -v uv >/dev/null 2>&1 && [[ -f "$REPO_DIR/pyproject.toml" ]]; then
-    exec uv run --directory "$REPO_DIR" --extra gguf llms colab "$@"
+    exec uv run --directory "$REPO_DIR" --extra gguf --extra colab llms colab "$@"
 fi
 
 if command -v llms >/dev/null 2>&1; then

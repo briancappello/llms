@@ -89,6 +89,7 @@ def _cache_restore_snippet(
     glibc_version: str,
     remote_cache_dir: str | None,
     artifact_url: str | None,
+    gdrive_file_id: str | None = None,
 ) -> str:
     names = [artifact_filename(engine, glibc_version), artifact_filename(engine, "")]
     quoted_names = " ".join(shlex.quote(n) for n in dict.fromkeys(names))
@@ -100,6 +101,19 @@ def _cache_restore_snippet(
         "    CACHE_HIT=1",
         "fi",
     ]
+    if gdrive_file_id:
+        gdrive_url = f"https://www.googleapis.com/drive/v3/files/{gdrive_file_id}?alt=media"
+        lines += [
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    echo '[engine] streaming prebuilt artifact from Google Drive (id={gdrive_file_id})'",
+            "    mkdir -p \"$TARGET_DIR\"",
+            f"    curl -fsSL -H \"Authorization: Bearer $GDRIVE_ACCESS_TOKEN\" {shlex.quote(gdrive_url)} | tar -xz -C \"$TARGET_DIR\"",
+            "    if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
+            "        \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            "    fi",
+            "    CACHE_HIT=1",
+            "fi",
+        ]
     if remote_cache_dir:
         lines += [
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
@@ -162,6 +176,7 @@ def engine_install_script(
     basalt_models: tuple[str, ...] = (),
     remote_cache_dir: str | None = None,
     artifact_url: str | None = None,
+    gdrive_file_id: str | None = None,
     no_build: bool = False,
     save_artifacts: bool = False,
 ) -> str:
@@ -179,7 +194,9 @@ def engine_install_script(
             f"chmod +x {shlex.quote(f'{target_dir}/run-mock.sh')}",
         ])
 
-    restore = _cache_restore_snippet(engine, remote_root, target_dir, glibc, remote_cache_dir, artifact_url)
+    restore = _cache_restore_snippet(
+        engine, remote_root, target_dir, glibc, remote_cache_dir, artifact_url, gdrive_file_id=gdrive_file_id
+    )
     save = _cache_save_snippet(engine, target_dir, glibc, remote_cache_dir, save_artifacts)
     no_build_guard = (
         f"if [[ \"$CACHE_HIT\" -eq 0 ]]; then echo 'error: no cached artifact for {engine.id} and --no-build set' >&2; exit 1; fi"

@@ -13,6 +13,7 @@ import time
 from ..errors import ManagerError
 from .catalog import Catalog, HardwareSpec
 from .engines import artifact_filename, engine_install_script, model_prepare_script
+from .gdrive import DEFAULT_CACHE_FOLDER, find_cached_file, get_access_token
 from .planner import (
     DEFAULT_LOCAL_PORT,
     DEFAULT_REMOTE_PORT,
@@ -48,6 +49,8 @@ class ProvisionOptions:
     artifact_dir: Path | None = None
     remote_cache_dir: str | None = None
     artifact_url: str | None = None
+    gdrive_cache: bool = False
+    gdrive_folder: str = DEFAULT_CACHE_FOLDER
     no_build: bool = False
     save_artifacts: bool = False
     force: bool = False
@@ -330,18 +333,33 @@ def provision(
         t.profile.basalt_model_id for t in plan.targets if t.engine.id == "basalt" and t.profile.basalt_model_id
     )
     seen_engines = []
+    gdrive_token: str | None = None
     for target in plan.targets:
         if target.engine.id in seen_engines:
             continue
         seen_engines.append(target.engine.id)
-        uploaded_cache = _upload_matching_local_artifact(
-            transport,
-            artifact_dir=options.artifact_dir,
-            remote_root=options.remote_root,
-            engine_spec=target.engine,
-            glibc_version=hardware.glibc_version,
-            log=log,
-        )
+        gdrive_file_id: str | None = None
+        if options.gdrive_cache and target.engine.id != "mock":
+            if gdrive_token is None:
+                gdrive_token = get_access_token()
+            candidates = list(dict.fromkeys([
+                artifact_filename(target.engine, hardware.glibc_version),
+                artifact_filename(target.engine, ""),
+            ]))
+            found = find_cached_file(gdrive_token, candidates, folder_name=options.gdrive_folder)
+            if found:
+                gdrive_file_id = found["id"]
+                log(f"      [gdrive] matched cached artifact {found['name']} (id={gdrive_file_id})")
+        uploaded_cache = None
+        if gdrive_file_id is None:
+            uploaded_cache = _upload_matching_local_artifact(
+                transport,
+                artifact_dir=options.artifact_dir,
+                remote_root=options.remote_root,
+                engine_spec=target.engine,
+                glibc_version=hardware.glibc_version,
+                log=log,
+            )
         effective_cache = uploaded_cache or options.remote_cache_dir
         script = engine_install_script(
             target.engine,
@@ -350,11 +368,13 @@ def provision(
             basalt_models=basalt_models,
             remote_cache_dir=effective_cache,
             artifact_url=options.artifact_url,
+            gdrive_file_id=gdrive_file_id,
             no_build=options.no_build,
             save_artifacts=options.save_artifacts,
         )
         log(f"      engine: {target.engine.id}")
-        transport.exec(script, timeout=3600)
+        exec_env = {"GDRIVE_ACCESS_TOKEN": gdrive_token} if (gdrive_file_id and gdrive_token) else None
+        transport.exec(script, env=exec_env, timeout=3600)
 
     log("[5/6] preparing model weights and rendering llms configuration")
     hf_env = {"HF_TOKEN": options.hf_token} if options.hf_token else None
