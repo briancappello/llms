@@ -1057,9 +1057,13 @@ class ModelManager:
             detail = value if required else f"{value} (unused: every chat entry names an engine or cmd)"
             checks.append({"check": key, "ok": shutil.which(value) is not None, "required": required, "detail": detail})
         manager = self.settings.resolved_service_manager
-        tool = self.settings.systemctl if manager == "systemd" else self.settings.launchctl
-        checks.append({"check": "service_manager", "ok": shutil.which(tool) is not None, "required": False,
-                       "detail": f"{manager} via {tool} (setting: {self.settings.service_manager})"})
+        if manager == "process":
+            checks.append({"check": "service_manager", "ok": True, "required": False,
+                           "detail": f"process (PID-managed; setting: {self.settings.service_manager})"})
+        else:
+            tool = self.settings.systemctl if manager == "systemd" else self.settings.launchctl
+            checks.append({"check": "service_manager", "ok": shutil.which(tool) is not None, "required": False,
+                           "detail": f"{manager} via {tool} (setting: {self.settings.service_manager})"})
         if manager == "launchd" and shutil.which(tool):
             try:
                 available = self.backend.domain_available()

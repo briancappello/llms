@@ -5,9 +5,10 @@ import sys
 from ..errors import ManagerError
 from .base import ServiceBackend
 from .launchd import LaunchdBackend
+from .process import ProcessBackend
 from .systemd import SystemdBackend
 
-BACKENDS = {"systemd": SystemdBackend, "launchd": LaunchdBackend}
+BACKENDS = {"systemd": SystemdBackend, "launchd": LaunchdBackend, "process": ProcessBackend}
 
 
 def resolve_service_manager(value, platform=None):
@@ -19,8 +20,8 @@ def resolve_service_manager(value, platform=None):
         if platform.startswith("linux"):
             return "systemd"
         raise ValueError(f"no supported service manager on platform {platform!r}; set service_manager explicitly")
-    if value not in ("systemd", "launchd"):
-        raise ValueError(f"service_manager must be auto, systemd, or launchd, not {value!r}")
+    if value not in ("systemd", "launchd", "process"):
+        raise ValueError(f"service_manager must be auto, systemd, launchd, or process, not {value!r}")
     return value
 
 
@@ -34,7 +35,11 @@ def launchd_label(logical):
 
 
 def definition_filename(manager, logical):
-    return systemd_unit(logical) if manager == "systemd" else launchd_label(logical) + ".plist"
+    if manager == "systemd":
+        return systemd_unit(logical)
+    if manager == "process":
+        return logical.removesuffix(".service") + ".json"
+    return launchd_label(logical) + ".plist"
 
 
 def backend_for(settings, runner):
@@ -44,5 +49,5 @@ def backend_for(settings, runner):
         raise ManagerError(f"service manager {settings.service_manager!r} is not available") from None
 
 
-__all__ = ["LaunchdBackend", "ServiceBackend", "SystemdBackend", "backend_for", "definition_filename",
-           "launchd_label", "resolve_service_manager", "systemd_unit"]
+__all__ = ["LaunchdBackend", "ProcessBackend", "ServiceBackend", "SystemdBackend", "backend_for",
+           "definition_filename", "launchd_label", "resolve_service_manager", "systemd_unit"]

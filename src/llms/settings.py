@@ -191,7 +191,7 @@ class Settings:
             "output": root / "llama-swap.yaml",
             "hf_cache": root / "cache" / "huggingface" / "hub",
             "client_path": root / "clients" / "pi-models.json",
-            "service_dir": root / ("systemd" if manager == "systemd" else "launchd"),
+            "service_dir": root / manager,
         }.items():
             path = Path(getattr(self, key) or fallback).expanduser()
             object.__setattr__(self, key, path if path.is_absolute() else root / path)
@@ -292,7 +292,7 @@ class Settings:
             from .services import resolve_service_manager
 
             manager = resolve_service_manager(values.get("service_manager", cls.service_manager))
-            values["service_dir"] = xdg / "systemd" / "user" if manager == "systemd" else root / "launchd"
+            values["service_dir"] = xdg / "systemd" / "user" if manager == "systemd" else root / manager
         if "client_url" not in values:
             values["client_url"] = values.get("swap_url", cls.swap_url).rstrip("/") + "/v1"
         return cls(config_dir=root, **values)
