@@ -20,7 +20,7 @@ from pathlib import Path
 import shlex
 
 DEFAULT_SHM_CACHE_DIR = "/dev/shm/llms-stream-fuse"
-DEFAULT_SHM_BUDGET_GIB = 10.0
+DEFAULT_SHM_BUDGET_GIB = 14.5
 DEFAULT_HEADER_PREFETCH_BYTES = 16 * 1024 * 1024
 DEFAULT_SMALL_FILE_BYTES = 32 * 1024 * 1024
 DEFAULT_PREFETCH_AHEAD = 1
@@ -556,7 +556,7 @@ def main():
     ap.add_argument("--prefix", default="")
     ap.add_argument("--mountpoint", required=True)
     ap.add_argument("--shm-dir", default="/dev/shm/llms-stream-fuse")
-    ap.add_argument("--shm-budget-gib", type=float, default=10.0)
+    ap.add_argument("--shm-budget-gib", type=float, default=14.5)
     ap.add_argument("--header-mib", type=int, default=16)
     ap.add_argument("--small-file-mib", type=int, default=32)
     ap.add_argument("--prefetch-ahead", type=int, default=1)
