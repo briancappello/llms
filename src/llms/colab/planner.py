@@ -388,6 +388,8 @@ def _engine_settings_entry(remote_root: str, engine: EngineSpec, extra_env: dict
     env = {}
     if engine.id != "mock":
         env["CUDA_VISIBLE_DEVICES"] = "0"
+    if engine.id == "exllamav3":
+        env["EXL3_MOE_ARENA_HUGEPAGE"] = "0"
     env.update(extra_env)
     if env:
         spec["env"] = env
