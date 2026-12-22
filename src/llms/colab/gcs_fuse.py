@@ -74,6 +74,7 @@ class RollingStreamFS(Operations):
         range_workers: int,
         idle_evict_seconds: float = 45.0,
         overrides: dict[str, str] | None = None,
+        symlinks: dict[str, str] | None = None,
     ):
         self.source = source
         self.repo = repo
@@ -94,6 +95,7 @@ class RollingStreamFS(Operations):
         self.range_workers = max(1, range_workers)
         self.idle_evict_seconds = max(0.0, idle_evict_seconds)
         self.overrides = overrides or {}
+        self.symlinks = {"/" + k.lstrip("/"): v for k, v in (symlinks or {}).items()}
         self.curl = shutil.which("curl")
 
         self.files: dict[str, dict] = {}
@@ -187,6 +189,12 @@ class RollingStreamFS(Operations):
             self._register_file(rel, {"rel": rel, "size": len(raw), "url": override_url})
             self._headers[vpath] = raw
 
+        for vpath in self.symlinks:
+            self.files.pop(vpath, None)
+            parts = vpath.strip("/").split("/")
+            for i in range(1, len(parts)):
+                self.dirs.add("/" + "/".join(parts[:i]))
+
         entries: dict[str, set[str]] = {d: set() for d in self.dirs}
         for d in self.dirs:
             if d == "/":
@@ -194,6 +202,8 @@ class RollingStreamFS(Operations):
             entries.setdefault(str(Path(d).parent), set()).add(Path(d).name)
         for f in self.files:
             entries.setdefault(str(Path(f).parent), set()).add(Path(f).name)
+        for s in self.symlinks:
+            entries.setdefault(str(Path(s).parent), set()).add(Path(s).name)
         self.dir_entries = {k: sorted(v) for k, v in entries.items()}
         self.shard_order = sorted(
             f for f, meta in self.files.items()
@@ -453,6 +463,16 @@ class RollingStreamFS(Operations):
                 "st_mtime": now,
                 "st_ctime": now,
             }
+        target = self.symlinks.get(path)
+        if target is not None:
+            return {
+                "st_mode": stat.S_IFLNK | 0o777,
+                "st_nlink": 1,
+                "st_size": len(target.encode("utf-8")),
+                "st_atime": now,
+                "st_mtime": now,
+                "st_ctime": now,
+            }
         meta = self.files.get(path)
         if meta is not None:
             return {
@@ -464,6 +484,12 @@ class RollingStreamFS(Operations):
                 "st_ctime": now,
             }
         raise FuseOSError(errno.ENOENT)
+
+    def readlink(self, path):
+        target = self.symlinks.get(path)
+        if target is None:
+            raise FuseOSError(errno.EINVAL)
+        return target
 
     def readdir(self, path, fh):
         if path not in self.dirs:
@@ -478,6 +504,16 @@ class RollingStreamFS(Operations):
         return 0
 
     def read(self, path, length, offset, fh):
+        target = self.symlinks.get(path)
+        if target is not None:
+            return {
+                "st_mode": stat.S_IFLNK | 0o777,
+                "st_nlink": 1,
+                "st_size": len(target.encode("utf-8")),
+                "st_atime": now,
+                "st_mtime": now,
+                "st_ctime": now,
+            }
         meta = self.files.get(path)
         if meta is None:
             raise FuseOSError(errno.ENOENT)
@@ -514,12 +550,17 @@ def main():
     ap.add_argument("--range-workers", type=int, default=16)
     ap.add_argument("--idle-evict-seconds", type=float, default=45.0)
     ap.add_argument("--override", action="append", default=[], help="relpath=url override served from RAM")
+    ap.add_argument("--symlink", action="append", default=[], help="relpath=local_target symlink for native disk passthrough")
     args = ap.parse_args()
 
     overrides = {}
     for item in args.override:
         rel, url = item.split("=", 1)
         overrides[rel.lstrip("/")] = url
+    symlinks = {}
+    for item in args.symlink:
+        rel, target = item.split("=", 1)
+        symlinks[rel.lstrip("/")] = target
 
     Path(args.mountpoint).mkdir(parents=True, exist_ok=True)
     fs = RollingStreamFS(
@@ -539,6 +580,7 @@ def main():
         range_workers=args.range_workers,
         idle_evict_seconds=args.idle_evict_seconds,
         overrides=overrides,
+        symlinks=symlinks,
     )
     FUSE(fs, args.mountpoint, nothreads=False, foreground=True, ro=True, allow_other=False)
 
@@ -561,6 +603,7 @@ def remote_stream_fuse_mount_script(
     prefetch_ahead: int = DEFAULT_PREFETCH_AHEAD,
     range_workers: int = DEFAULT_RANGE_WORKERS,
     overrides: dict[str, str] | None = None,
+    symlinks: dict[str, str] | None = None,
 ) -> str:
     """Return a bash snippet that mounts an HF repo or GCS prefix via zero-disk /dev/shm FUSE."""
     py = shlex.quote(f"{remote_root}/.venv/bin/python")
@@ -587,6 +630,8 @@ def remote_stream_fuse_mount_script(
         label = f"gs://{bucket}/{norm_prefix}"
     for rel, url in (overrides or {}).items():
         cmd_parts.append(f"--override {shlex.quote(f'{rel}={url}')}")
+    for rel, target in (symlinks or {}).items():
+        cmd_parts.append(f"--symlink {shlex.quote(f'{rel}={target}')}")
 
     return "\n".join([
         f"mkdir -p {shlex.quote(f'{remote_root}/bin')} {shlex.quote(f'{remote_root}/logs')} {shlex.quote(mountpoint)}",

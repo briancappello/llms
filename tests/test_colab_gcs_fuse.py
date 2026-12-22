@@ -40,9 +40,12 @@ class TestStreamFuse(unittest.TestCase):
             repo="benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw",
             mountpoint="/content/colab-llms/models/nemochonk-flash",
             overrides={"tokenizer.json": "https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw/resolve/main/tokenizer.json"},
+            symlinks={"model-00047-of-00048.safetensors": "/content/engram/model-00047-of-00048.safetensors"},
         )
         self.assertIn("--override", script)
         self.assertIn("tokenizer.json=", script)
+        self.assertIn("--symlink", script)
+        self.assertIn("model-00047-of-00048.safetensors=", script)
 
 
 if __name__ == "__main__":
