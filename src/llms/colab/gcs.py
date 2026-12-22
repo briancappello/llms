@@ -14,7 +14,7 @@ import urllib.request
 from ..errors import ManagerError
 from .gdrive import get_access_token
 
-DEFAULT_GCS_BUCKET = "ortus-nova-colab-cache-us"
+DEFAULT_GCS_BUCKET = ""
 DEFAULT_GCS_LOCATION = "US"
 DEFAULT_GCS_QUOTA_PROJECT_ENV = "LLMS_GCP_QUOTA_PROJECT"
 GCS_JSON_API = "https://storage.googleapis.com/storage/v1"

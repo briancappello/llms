@@ -82,9 +82,9 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
 
         found = find_artifact_object(
             "tok",
-            "ortus-nova-colab-cache-us",
+            "my-colab-cache-us",
             ["exllamav3-tabbyapi-cu13-sm120-glibc2.39.tar.gz", "exllamav3-tabbyapi-cu13-sm120.tar.gz"],
-            quota_project="ortus-nova-colab-cache",
+            quota_project="my-gcp-project",
             opener=fake_open,
         )
         self.assertIsNotNone(found)
@@ -169,21 +169,21 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
             target.engine,
             remote_root=plan.remote_root,
             hardware=DEFAULT_G4_HARDWARE,
-            gcs_bucket="ortus-nova-colab-cache-us",
+            gcs_bucket="my-colab-cache-us",
             gcs_object_name="artifacts/exllamav3-tabbyapi-cu13-sm120-glibc2.39.tar.gz",
         )
-        self.assertIn("gs://ortus-nova-colab-cache-us/artifacts/exllamav3-tabbyapi-cu13-sm120-glibc2.39.tar.gz", install)
+        self.assertIn("gs://my-colab-cache-us/artifacts/exllamav3-tabbyapi-cu13-sm120-glibc2.39.tar.gz", install)
         self.assertIn("GCS_ACCESS_TOKEN", install)
 
-        prep = model_prepare_script(target, remote_root=plan.remote_root, gcs_bucket="ortus-nova-colab-cache-us")
+        prep = model_prepare_script(target, remote_root=plan.remote_root, gcs_bucket="my-colab-cache-us")
         self.assertIn("HF_XET_HIGH_PERFORMANCE=1", prep)
-        self.assertIn("ortus-nova-colab-cache-us", prep)
+        self.assertIn("my-colab-cache-us", prep)
         self.assertIn("models/benoitc42--nemochonk-flash-422b-exl3-mul1-3.5bpw/", prep)
 
-        push = remote_gcs_push_script("ortus-nova-colab-cache-us", "/content/m", "models/org--m/")
+        push = remote_gcs_push_script("my-colab-cache-us", "/content/m", "models/org--m/")
         self.assertIn("uploadType", push)
         self.assertIn("GCS_ACCESS_TOKEN", push)
-        pull = remote_gcs_pull_script("ortus-nova-colab-cache-us", "models/org--m/", "/content/m")
+        pull = remote_gcs_pull_script("my-colab-cache-us", "models/org--m/", "/content/m")
         self.assertIn("alt=media", pull)
         self.assertIn("GCS_ACCESS_TOKEN", pull)
 
@@ -218,7 +218,7 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
                 "tok",
                 session_name="g4",
                 gpu="G4",
-                quota_project="ortus-nova-colab-cache",
+                quota_project="my-gcp-project",
                 sessions_path=sessions_file,
                 opener=fake_open,
             )
@@ -229,7 +229,7 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
             self.assertEqual(saved["g4"]["runtime_name"], "runtimes/r-abc")
             self.assertEqual(saved["g4"]["url"], "https://8080-gpu-g4-s-use5a2-zoyz-c.us-east5.prod.r.colab.dev")
 
-            delete_colab_runtime("tok", "runtimes/r-abc", quota_project="ortus-nova-colab-cache", opener=fake_open)
+            delete_colab_runtime("tok", "runtimes/r-abc", quota_project="my-gcp-project", opener=fake_open)
             self.assertEqual(calls[-1][0], "DELETE")
             self.assertIn("runtimes/r-abc?allowMissing=true", calls[-1][1])
 
@@ -261,7 +261,7 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
                 "g4",
                 gpu="G4",
                 colab_bin="/usr/bin/colab",
-                quota_project="ortus-nova-colab-cache",
+                quota_project="my-gcp-project",
                 sessions_path=sessions_file,
                 runner=lambda *a, **kw: _FakeProc(),
                 token_fn=lambda: "tok",

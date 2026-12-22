@@ -90,7 +90,7 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     up.add_argument("--gdrive-cache", action="store_true", help="stream prebuilt artifacts from Google Drive using colab-cli OAuth2 token")
     up.add_argument("--gdrive-folder", default=DEFAULT_CACHE_FOLDER, help="Google Drive cache folder name")
     up.add_argument("--gdrive-quota-project", default=os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"), help="GCP quota project ID with Drive API enabled (X-Goog-User-Project)")
-    up.add_argument("--gcs-bucket", default=os.environ.get("LLMS_GCS_BUCKET"), help=f"GCS bucket for fast artifact+model pull (e.g. {DEFAULT_GCS_BUCKET})")
+    up.add_argument("--gcs-bucket", default=os.environ.get("LLMS_GCS_BUCKET"), help="optional GCS bucket for cached artifacts/models (or set LLMS_GCS_BUCKET)")
     up.add_argument("--stream", "--gcs-stream", dest="gcs_stream", action="store_true", help="stream EXL3 weights directly from HF (or --gcs-bucket) into VRAM/RAM via zero-disk rolling /dev/shm FUSE mount")
     up.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"), help="GCP quota project ID for Colab Public API and GCS (X-Goog-User-Project)")
     up.add_argument("--gcs-sync-after-pull", action="store_true", help="push HF-pulled model weights from the VM into --gcs-bucket")
