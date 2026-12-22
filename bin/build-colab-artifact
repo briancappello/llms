@@ -1,74 +1,103 @@
 #!/usr/bin/env bash
-# Locally package/cross-compile prebuilt sm_120 engine artifacts inside a
-# container matching Colab's Ubuntu 24.04 toolchain (no Blackwell GPU needed).
+# Build the SINGLE unified Colab Blackwell image (`colab-blackwell-cu13`).
+#
+# Policy (strictly enforced):
+#   - Exactly ONE Colab image exists: `colab-blackwell-cu13-glibc<ver>.tar.gz`.
+#   - Supports NVIDIA Blackwell GPUs ONLY (sm_100+ / sm_120; default `100;120`).
+#   - Contains ALL inference engines (`exllamav3`+`tabbyAPI`, `maya`, `llama.cpp`,
+#     `basalt`), `llama-swap`, `llms` CLI/source, configs, scripts, patches, and
+#     development/benchmarking tooling in one self-contained prefix.
+#   - Built on Colab G4 by default (`--on-colab`), never on localhost unless
+#     `--local-container` is explicitly requested.
 #
 # Usage:
-#   build-colab-artifact <exllamav3|llama.cpp|basalt|strata> [options]
+#   build-colab-artifact [options]
 #
 # Options:
-#   --arch CC            CUDA compute capability (default: 120 for Colab G4)
-#   --base-image IMAGE   Container image (default: ubuntu:24.04 for exllamav3,
-#                        nvidia/cuda:13.0.1-devel-ubuntu24.04 for C++/CUDA builds)
-#   --exl3-version VER   ExLlamaV3 release version (default: 1.7.5)
-#   --basalt-models LIST Comma-separated Basalt model ids (default: deepseek41,glm5next)
-#   --out-dir DIR        Output directory for tarballs (default: dist/colab-artifacts)
-#   --runtime BIN        Container runtime: auto, podman, docker (default: auto)
-#   --print-plan         Print the resolved build plan and exit 0 (offline/CI-safe)
-#   --dry-run            Alias for --print-plan
+#   --on-colab            Build natively on a Colab G4 Blackwell VM (default)
+#   --local-container     Opt-in fallback: build in a local container (not recommended)
+#   -s, --session NAME    Colab session name for --on-colab (default: g4)
+#   --gpu TYPE            Colab GPU type for --on-colab (default: G4)
+#   --quota-project ID    Optional GCP quota project for Colab Public API / GCS
+#   --remote-root DIR     Remote root prefix on Colab (default: /content/colab-llms)
+#   --arch LIST           Blackwell CUDA architectures only, >=100 (default: 100;120)
+#   --basalt-models LIST  Comma-separated Basalt models (default: deepseek41,glm5next)
+#   --out-dir DIR         Local output dir when --pull or --local-container is set
+#                         (default: dist/colab-artifacts)
+#   --pull                Copy the built tarball from Colab G4 to --out-dir
+#   --keep-session        Do not stop the Colab session after building (default)
+#   --stop-session        Stop the Colab session after building
+#   --base-image IMAGE    Container image for --local-container
+#                         (default: docker.io/nvidia/cuda:13.0.1-devel-ubuntu24.04)
+#   --runtime BIN         Container runtime for --local-container: auto, podman, docker
+#   --print-plan|--dry-run Print the resolved build plan and exit 0 (offline/CI-safe)
 #
 # Portable to macOS /bin/bash 3.2.
 set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-[[ $# -ge 1 ]] || die "usage: build-colab-artifact <exllamav3|llama.cpp|basalt|strata> [options]"
-ENGINE="$1"; shift
-
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
-ARCH="120"
-BASE_IMAGE=""
-EXL3_VERSION="1.7.5"
+ARTIFACT_KEY="colab-blackwell-cu13"
+ENGINES="exllamav3,maya,llama.cpp,basalt"
+BUILD_TARGET="colab-g4"
+SESSION="g4"
+GPU="G4"
+QUOTA_PROJECT="${LLMS_GCP_QUOTA_PROJECT:-}"
+REMOTE_ROOT="/content/colab-llms"
+ARCH="100;120"
 BASALT_MODELS="deepseek41,glm5next"
 OUT_DIR="$REPO_DIR/dist/colab-artifacts"
+BASE_IMAGE="docker.io/nvidia/cuda:13.0.1-devel-ubuntu24.04"
 RUNTIME="auto"
+PULL_ARTIFACT=0
+STOP_SESSION=0
 PRINT_PLAN=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --arch)          ARCH="${2:?}"; shift 2 ;;
-        --base-image)    BASE_IMAGE="${2:?}"; shift 2 ;;
-        --exl3-version)  EXL3_VERSION="${2:?}"; shift 2 ;;
-        --basalt-models) BASALT_MODELS="${2:?}"; shift 2 ;;
-        --out-dir)       OUT_DIR="${2:?}"; shift 2 ;;
-        --runtime)       RUNTIME="${2:?}"; shift 2 ;;
+        blackwell|unified|all)
+            shift ;;
+        exllamav3|llama.cpp|basalt|maya|strata)
+            die "per-engine Colab images are forbidden; only ONE unified Blackwell image ('$ARTIFACT_KEY') containing all engines ($ENGINES) is allowed. Run without an engine argument." ;;
+        --on-colab)        BUILD_TARGET="colab-g4"; shift ;;
+        --local-container) BUILD_TARGET="local-container"; shift ;;
+        -s|--session)      SESSION="${2:?}"; shift 2 ;;
+        --gpu)             GPU="${2:?}"; shift 2 ;;
+        --quota-project)   QUOTA_PROJECT="${2:?}"; shift 2 ;;
+        --remote-root)     REMOTE_ROOT="${2:?}"; shift 2 ;;
+        --arch)            ARCH="${2:?}"; shift 2 ;;
+        --basalt-models)   BASALT_MODELS="${2:?}"; shift 2 ;;
+        --out-dir)         OUT_DIR="${2:?}"; shift 2 ;;
+        --pull)            PULL_ARTIFACT=1; shift ;;
+        --keep-session)    STOP_SESSION=0; shift ;;
+        --stop-session)    STOP_SESSION=1; shift ;;
+        --base-image)      BASE_IMAGE="${2:?}"; shift 2 ;;
+        --runtime)         RUNTIME="${2:?}"; shift 2 ;;
         --print-plan|--dry-run) PRINT_PLAN=1; shift ;;
-        *)               die "unknown option: $1" ;;
+        -h|--help)
+            sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0 ;;
+        *)
+            die "unknown option: $1" ;;
     esac
 done
 
-case "$ENGINE" in
-    exllamav3)
-        ARTIFACT_KEY="exllamav3-tabbyapi-cu13-sm${ARCH}"
-        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="ubuntu:24.04"
-        ;;
-    llama.cpp)
-        ARTIFACT_KEY="llama.cpp-cuda-sm${ARCH}"
-        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
-        ;;
-    basalt)
-        ARTIFACT_KEY="basalt-sm${ARCH}"
-        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
-        ;;
-    strata)
-        ARTIFACT_KEY="strata-cuda-sm${ARCH}"
-        [[ -n "$BASE_IMAGE" ]] || BASE_IMAGE="nvidia/cuda:13.0.1-devel-ubuntu24.04"
-        ;;
-    *)
-        die "unsupported engine '$ENGINE' (supported: exllamav3, llama.cpp, basalt, strata)"
-        ;;
-esac
+# Strictly enforce Blackwell-only CUDA compute capabilities (>= 100).
+IFS=';,' read -r -a ARCH_LIST <<< "$ARCH"
+[[ "${#ARCH_LIST[@]}" -gt 0 ]] || die "--arch must list at least one Blackwell compute capability (e.g. 100;120)"
+NORM_ARCH=""
+for cc in "${ARCH_LIST[@]}"; do
+    cc_clean="${cc//sm_/}"
+    [[ "$cc_clean" =~ ^[0-9]+$ ]] || die "invalid CUDA arch '$cc' (expected numeric Blackwell CC >= 100, e.g. 100;120)"
+    if [[ "$cc_clean" -lt 100 ]]; then
+        die "non-Blackwell CUDA arch 'sm_${cc_clean}' is forbidden; Colab unified image supports NVIDIA Blackwell GPUs only (sm_100+ / sm_120)"
+    fi
+    NORM_ARCH="${NORM_ARCH:+${NORM_ARCH};}${cc_clean}"
+done
+ARCH="$NORM_ARCH"
 
 if [[ "$RUNTIME" == "auto" ]]; then
     if command -v podman >/dev/null 2>&1; then
@@ -81,95 +110,120 @@ if [[ "$RUNTIME" == "auto" ]]; then
 fi
 
 if [[ "$PRINT_PLAN" -eq 1 ]]; then
-    printf 'engine=%s\n' "$ENGINE"
-    printf 'arch=%s\n' "$ARCH"
     printf 'artifact_key=%s\n' "$ARTIFACT_KEY"
-    printf 'base_image=%s\n' "$BASE_IMAGE"
-    printf 'exl3_version=%s\n' "$EXL3_VERSION"
+    printf 'engines=%s\n' "$ENGINES"
+    printf 'arch=%s\n' "$ARCH"
+    printf 'build_target=%s\n' "$BUILD_TARGET"
+    printf 'session=%s\n' "$SESSION"
+    printf 'gpu=%s\n' "$GPU"
+    printf 'remote_root=%s\n' "$REMOTE_ROOT"
     printf 'basalt_models=%s\n' "$BASALT_MODELS"
     printf 'out_dir=%s\n' "$OUT_DIR"
+    printf 'base_image=%s\n' "$BASE_IMAGE"
     printf 'runtime=%s\n' "$RUNTIME"
     exit 0
 fi
 
-[[ "$RUNTIME" != "none" ]] || die "neither podman nor docker found on PATH"
-mkdir -p "$OUT_DIR"
-
-BUILD_SCRIPT='
+UNIFIED_BUILD_BODY='
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-if [[ "$ENGINE" == "exllamav3" ]]; then
-    apt-get install -y -qq --no-install-recommends git curl ca-certificates python3 python3-pip python3-venv >/dev/null
-    curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
-    export PATH="$HOME/.local/bin:$PATH"
-else
-    apt-get install -y -qq --no-install-recommends git cmake ninja-build curl ca-certificates build-essential libcurl4-openssl-dev python3 python3-venv >/dev/null
-fi
+export PATH="$HOME/.local/bin:/usr/local/cuda/bin:$PATH"
 
 GLIBC_VER="$(ldd --version 2>/dev/null | awk '\''NR==1 && match($0, /[0-9]+\.[0-9]+$/) { print substr($0, RSTART, RLENGTH) }'\'')"
 GLIBC_VER="${GLIBC_VER:-0.0}"
-OUT_FILE="/out/${ARTIFACT_KEY}-glibc${GLIBC_VER}.tar.gz"
-STAGE="/tmp/stage"
-rm -rf "$STAGE" && mkdir -p "$STAGE"
+STAGE="${STAGE_DIR:-/content/colab-llms}"
+OUT_FILE="${OUT_TARBALL:-/content/${ARTIFACT_KEY}-glibc${GLIBC_VER}.tar.gz}"
+SRC_DIR="${BUILD_SCRATCH:-/tmp/colab-image-src}"
+mkdir -p "$STAGE/engines" "$STAGE/bin" "$STAGE/config" "$STAGE/dev" "$SRC_DIR"
 
-case "$ENGINE" in
-    exllamav3)
-        git clone --depth 1 https://github.com/theroyallab/tabbyAPI "$STAGE/tabbyAPI"
-        rm -rf "$STAGE/tabbyAPI/.git"
-        mkdir -p "$STAGE/wheels"
-
-        # Build offline wheelhouse from tabbyAPI[cu13] (torch 2.11.0+cu130, triton,
-        # flash-linear-attention >= 0.5.0, exllamav3 1.7.5+cu132, and all API deps)
-        # using Python 3.12 on Ubuntu 24.04 so wheel tags match Colab cleanly.
-        uv venv --python 3.12 /tmp/exl3-verify
-        uv pip install --python /tmp/exl3-verify/bin/python pip >/dev/null
-        /tmp/exl3-verify/bin/python -m pip download \
-            --dest "$STAGE/wheels" \
-            "$STAGE/tabbyAPI[cu13]"
-
-        # Verify 100% offline install from the wheelhouse (no direct-URL refetch, no build isolation)
-        # and validate TabbyConfigModel + exllamav3 + flash-linear-attention imports!
-        uv pip install --python /tmp/exl3-verify/bin/python --no-index --no-deps "$STAGE"/wheels/*.whl
-
-        PYTHONPATH="$STAGE/tabbyAPI:/repo/src" /tmp/exl3-verify/bin/python - <<'\''PY'\''
-import torch
-import exllamav3
-import fla
-from common.config_models import TabbyConfigModel
-from llms.colab import Selection, load_catalog, plan_provision
-from llms.colab.planner import build_tabby_config
-
-print("[verify]", "torch=" + torch.__version__, "exllamav3=" + str(getattr(exllamav3, "__version__", "ok")), "fla=" + str(getattr(fla, "__version__", "ok")))
-cat = load_catalog()
-for spec in [
-    Selection(model="glm-5.3-flash", engine="exllamav3", quant="exl3:4bpw-ablit", ctx=1048576, parallel=4),
-    Selection(model="glm-5.3-flash", engine="exllamav3", quant="exl3:4bpw-ablit", ctx=786432, parallel=4),
-    Selection(model="nemochonk-flash", engine="exllamav3", quant="exl3:3.5bpw", ctx=1048576, parallel=4),
-    Selection(model="nemochonk-flash", engine="exllamav3", quant="exl3:3.5bpw", ctx=786432, parallel=4),
-]:
-    plan = plan_provision(cat, [spec])
-    cfg = build_tabby_config(plan.remote_root, plan.targets[0])
-    validated = TabbyConfigModel.model_validate(cfg)
-    assert validated.model.max_seq_len == spec.ctx
-    assert validated.model.cache_size == spec.ctx * spec.parallel
-    assert validated.model.max_batch_size == spec.parallel
-    print(f"[verify] TabbyConfigModel OK: {spec.model} {spec.parallel}x{spec.ctx//1024}K split={validated.model.cpu_moe_split_experts} draft={validated.draft_model.draft_mode} hybrid={validated.draft_model.hybrid_draft_tokens}")
-PY
-
-        cat <<'\''EOF'\'' > "$STAGE/post-restore.sh"
-#!/usr/bin/env bash
-set -euo pipefail
-DIR="${1:?}"
-export PATH="$HOME/.local/bin:$PATH"
-if [[ ! -x "$DIR/.venv/bin/python" ]]; then
-    uv venv --python 3.12 "$DIR/.venv"
+if command -v nvidia-smi >/dev/null 2>&1; then
+    CC_RAW="$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -n1 | tr -d " .")"
+    if [[ -n "$CC_RAW" && "$CC_RAW" -lt 100 ]]; then
+        echo "error: host GPU compute capability sm_${CC_RAW} is not Blackwell (sm_100+ required)" >&2
+        exit 1
+    fi
 fi
-uv pip install --python "$DIR/.venv/bin/python" --no-index --no-deps "$DIR"/wheels/*.whl
-EOF
-        chmod +x "$STAGE/post-restore.sh"
 
-        cat <<'\''EOF'\'' > "$STAGE/run-tabby.sh"
+if ! command -v uv >/dev/null 2>&1; then
+    curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
+    export PATH="$HOME/.local/bin:$PATH"
+fi
+
+if command -v apt-get >/dev/null 2>&1 && [[ "$(id -u)" -eq 0 ]]; then
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends \
+        git cmake ninja-build curl ca-certificates build-essential \
+        libcurl4-openssl-dev patch jq ripgrep tmux htop python3 python3-pip python3-venv >/dev/null
+fi
+
+# 1. Bundle llms source, configs, scripts, patches, and benchmark/dev tooling
+if [[ -d "$REPO_SRC" ]]; then
+    mkdir -p "$STAGE/llms-src"
+    cp -a "$REPO_SRC"/. "$STAGE/llms-src/"
+    cp -a "$REPO_SRC/bin"/. "$STAGE/bin/"
+    cp -a "$REPO_SRC/config"/. "$STAGE/config/"
+fi
+
+# 2. Install llama-swap into $STAGE/bin
+if [[ ! -x "$STAGE/bin/llama-swap" ]]; then
+    REL_URL="$(curl -fsSL https://api.github.com/repos/mostlygeek/llama-swap/releases/latest \
+        | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((a[\"browser_download_url\"] for a in d.get(\"assets\",[]) if \"linux_amd64.tar.gz\" in a[\"name\"]), \"\"))")"
+    curl -fsSL "$REL_URL" | tar -xz -C "$STAGE/bin" llama-swap
+    chmod +x "$STAGE/bin/llama-swap"
+fi
+
+# 3. Engine: ExLlamaV3 + TabbyAPI (offline wheelhouse + baked local patches)
+EXL_DIR="$STAGE/engines/exllamav3"
+mkdir -p "$EXL_DIR/wheels"
+if [[ ! -d "$EXL_DIR/tabbyAPI" ]]; then
+    git clone --depth 1 https://github.com/theroyallab/tabbyAPI "$EXL_DIR/tabbyAPI"
+    rm -rf "$EXL_DIR/tabbyAPI/.git"
+fi
+if [[ ! -x "$EXL_DIR/.venv/bin/python" ]]; then
+    uv venv --python 3.12 "$EXL_DIR/.venv"
+fi
+uv pip install --python "$EXL_DIR/.venv/bin/python" pip >/dev/null
+if ! ls "$EXL_DIR/wheels"/exllamav3-*.whl >/dev/null 2>&1; then
+    "$EXL_DIR/.venv/bin/python" -m pip download --dest "$EXL_DIR/wheels" "$EXL_DIR/tabbyAPI[cu13]"
+fi
+PATCH_FILE="$STAGE/llms-src/patches/exllamav3-mistral-large5.patch"
+if [[ -f "$PATCH_FILE" && ! -f "$EXL_DIR/.patch-baked" ]]; then
+    "$EXL_DIR/.venv/bin/python" - "$EXL_DIR/wheels" "$PATCH_FILE" <<'\''PY'\''
+import base64, csv, hashlib, io, subprocess, sys, tempfile, zipfile
+from pathlib import Path
+wheels_dir, patch_file = Path(sys.argv[1]), Path(sys.argv[2])
+whl_path = sorted(wheels_dir.glob("exllamav3-*.whl"))[0]
+with tempfile.TemporaryDirectory() as td:
+    unpack = Path(td) / "whl"
+    with zipfile.ZipFile(whl_path, "r") as zf:
+        zf.extractall(unpack)
+    subprocess.run(["patch", "-p1", "-d", str(unpack), "-i", str(patch_file)], check=True)
+    record_path = list(unpack.glob("*.dist-info"))[0] / "RECORD"
+    rows = []
+    for p in sorted(unpack.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(unpack).as_posix()
+        if p == record_path:
+            rows.append([rel, "", ""])
+        else:
+            data = p.read_bytes()
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode("ascii")
+            rows.append([rel, f"sha256={digest}", str(len(data))])
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator="\n").writerows(rows)
+    record_path.write_text(buf.getvalue(), encoding="utf-8")
+    tmp_whl = whl_path.with_suffix(".whl.patched")
+    with zipfile.ZipFile(tmp_whl, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for p in sorted(unpack.rglob("*")):
+            if p.is_file():
+                zf.write(p, arcname=p.relative_to(unpack).as_posix())
+    tmp_whl.replace(whl_path)
+PY
+    touch "$EXL_DIR/.patch-baked"
+fi
+uv pip install --python "$EXL_DIR/.venv/bin/python" --no-index --no-deps "$EXL_DIR"/wheels/*.whl
+cat <<'\''EOF'\'' > "$EXL_DIR/run-tabby.sh"
 #!/usr/bin/env bash
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd -P)"
@@ -182,45 +236,226 @@ while [[ $# -gt 0 ]]; do
     *) shift ;;
   esac
 done
-if [[ -n "$CONFIG" ]]; then
-    ln -sfn "$CONFIG" "$DIR/tabbyAPI/config.yml"
-fi
+if [[ -n "$CONFIG" ]]; then ln -sfn "$CONFIG" "$DIR/tabbyAPI/config.yml"; fi
 cd "$DIR/tabbyAPI"
 exec "$DIR/.venv/bin/python" main.py --host "$HOST" --port "$PORT"
 EOF
-        chmod +x "$STAGE/run-tabby.sh"
-        ;;
-    llama.cpp)
-        LLMS_OPT_DIR=/tmp/opt LLMS_SRC_DIR=/tmp/src/llama.cpp /repo/bin/build-engine colab-cuda cuda --arch "$ARCH"
-        cp -a /tmp/opt/llama.cpp-colab-cuda/. "$STAGE/"
-        ;;
-    basalt)
-        git clone --depth 1 https://github.com/jesdga95/basalt /tmp/src/basalt
-        cmake -S /tmp/src/basalt -B /tmp/src/basalt/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBASALT_MODELS="$BASALT_MODELS"
-        cmake --build /tmp/src/basalt/build -j"$(nproc)"
-        cp -a /tmp/src/basalt/bin /tmp/src/basalt/serve /tmp/src/basalt/tools /tmp/src/basalt/data /tmp/src/basalt/requirements.txt "$STAGE/"
-        ;;
-    strata)
-        git clone --depth 1 https://github.com/Niko1221/Strata /tmp/src/strata
-        cmake -S /tmp/src/strata/engine -B /tmp/src/strata/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="$ARCH"
-        cmake --build /tmp/src/strata/build --target strata -j"$(nproc)"
-        cp -a /tmp/src/strata/. "$STAGE/"
-        ;;
-esac
+chmod +x "$EXL_DIR/run-tabby.sh"
 
-tar -czf "${OUT_FILE}.tmp" -C "$STAGE" .
+# 4. Engine: Project Maya (GLM-5.3-Flash / Hydra-1-Flash, CUDA Blackwell sm_100;120)
+MAYA_DIR="$STAGE/engines/maya"
+mkdir -p "$MAYA_DIR/wheels"
+if [[ ! -d "$SRC_DIR/maya/.git" ]]; then
+    git clone --depth 1 https://github.com/mw00/project-maya "$SRC_DIR/maya"
+fi
+LLAMA_COMMIT="3cf03257f219afbe7334045ff7c6a06ac68c627d"
+mkdir -p "$SRC_DIR/maya/third_party/llama.cpp"
+if [[ ! -f "$SRC_DIR/maya/third_party/llama.cpp/ggml/CMakeLists.txt" ]]; then
+    curl -fsSL "https://github.com/ggml-org/llama.cpp/archive/${LLAMA_COMMIT}.tar.gz" \
+        | tar -xz --strip-components=1 -C "$SRC_DIR/maya/third_party/llama.cpp"
+fi
+NVCC_BIN="$(command -v nvcc || echo /usr/local/cuda/bin/nvcc)"
+CUDA_ROOT="$(dirname "$(dirname "$NVCC_BIN")")"
+if [[ ! -x "$MAYA_DIR/build/maya" ]]; then
+    cmake -S "$SRC_DIR/maya" -B "$SRC_DIR/maya/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DMAYA_ENABLE_CUDA=ON \
+        -DCMAKE_CUDA_ARCHITECTURES="$ARCH" \
+        -DCMAKE_CUDA_COMPILER="$NVCC_BIN" \
+        -DCUDAToolkit_ROOT="$CUDA_ROOT" \
+        -DMAYA_NATIVE_EXPERTS=ON \
+        -DMAYA_BUILD_TESTS=OFF \
+        -DMAYA_GGML_DIR="$SRC_DIR/maya/third_party/llama.cpp"
+    cmake --build "$SRC_DIR/maya/build" --target maya -j"$(nproc)"
+    mkdir -p "$MAYA_DIR/build" "$MAYA_DIR/third_party/llama.cpp"
+    cp -a "$SRC_DIR/maya/build/maya" "$MAYA_DIR/build/"
+    cp -a "$SRC_DIR/maya/serve" "$SRC_DIR/maya/tools" "$SRC_DIR/maya/data" "$SRC_DIR/maya/VERSION" "$MAYA_DIR/"
+    cp -a "$SRC_DIR/maya/third_party/llama.cpp/gguf-py" "$MAYA_DIR/third_party/llama.cpp/"
+fi
+if [[ ! -x "$MAYA_DIR/.venv/bin/python" ]]; then
+    uv venv --python 3.12 "$MAYA_DIR/.venv"
+fi
+uv pip install --python "$MAYA_DIR/.venv/bin/python" pip >/dev/null
+if ! ls "$MAYA_DIR/wheels"/numpy-*.whl >/dev/null 2>&1; then
+    "$MAYA_DIR/.venv/bin/python" -m pip download --dest "$MAYA_DIR/wheels" \
+        numpy jinja2 regex pyyaml tqdm requests pillow psutil "jsonschema>=4.18,<5"
+fi
+uv pip install --python "$MAYA_DIR/.venv/bin/python" --no-index --no-deps "$MAYA_DIR"/wheels/*.whl
+cat <<'\''EOF'\'' > "$MAYA_DIR/run-maya.sh"
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd -P)"
+CONFIG=""; HOST="127.0.0.1"; PORT="8080"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config) CONFIG="$2"; shift 2 ;;
+    --host) HOST="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+cd "$DIR"
+exec "$DIR/.venv/bin/python" -m serve.server --engine maya --config "$CONFIG" --host "$HOST" --port "$PORT"
+EOF
+chmod +x "$MAYA_DIR/run-maya.sh"
+
+# 5. Engine: upstream llama.cpp CUDA Blackwell (sm_100;120)
+if [[ ! -x "$STAGE/engines/llama.cpp/bin/llama-server" ]]; then
+    LLMS_OPT_DIR="$SRC_DIR/opt" LLMS_SRC_DIR="$SRC_DIR/llama.cpp" \
+        "$STAGE/llms-src/bin/build-engine" colab-cuda cuda --arch "$ARCH"
+    mkdir -p "$STAGE/engines/llama.cpp"
+    cp -a "$SRC_DIR/opt/llama.cpp-colab-cuda"/. "$STAGE/engines/llama.cpp/"
+fi
+
+# 6. Engine: Basalt CUDA Blackwell (sm_100;120)
+BASALT_DIR="$STAGE/engines/basalt"
+mkdir -p "$BASALT_DIR/wheels"
+if [[ ! -x "$BASALT_DIR/bin/basalt" ]]; then
+    if [[ ! -d "$SRC_DIR/basalt/.git" ]]; then
+        git clone --depth 1 https://github.com/jesdga95/basalt "$SRC_DIR/basalt"
+    fi
+    cmake -S "$SRC_DIR/basalt" -B "$SRC_DIR/basalt/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CUDA_ARCHITECTURES="$ARCH" \
+        -DBASALT_MODELS="$BASALT_MODELS"
+    cmake --build "$SRC_DIR/basalt/build" -j"$(nproc)"
+    cp -a "$SRC_DIR/basalt/bin" "$SRC_DIR/basalt/serve" "$SRC_DIR/basalt/tools" \
+        "$SRC_DIR/basalt/data" "$SRC_DIR/basalt/requirements.txt" "$BASALT_DIR/"
+fi
+if [[ ! -x "$BASALT_DIR/.venv/bin/python" ]]; then
+    uv venv --python 3.12 "$BASALT_DIR/.venv"
+fi
+uv pip install --python "$BASALT_DIR/.venv/bin/python" pip >/dev/null
+if [[ -f "$BASALT_DIR/requirements.txt" ]] && ! ls "$BASALT_DIR/wheels"/*.whl >/dev/null 2>&1; then
+    "$BASALT_DIR/.venv/bin/python" -m pip download --dest "$BASALT_DIR/wheels" -r "$BASALT_DIR/requirements.txt" || true
+fi
+if ls "$BASALT_DIR/wheels"/*.whl >/dev/null 2>&1; then
+    uv pip install --python "$BASALT_DIR/.venv/bin/python" --no-index --no-deps "$BASALT_DIR"/wheels/*.whl || true
+fi
+cat <<'\''EOF'\'' > "$BASALT_DIR/run-basalt.sh"
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd -P)"
+cd "$DIR"
+exec "$DIR/bin/basalt" serve "$@"
+EOF
+chmod +x "$BASALT_DIR/run-basalt.sh"
+
+# 7. Unified offline post-restore script + manifest
+cat <<'\''EOF'\'' > "$STAGE/post-restore.sh"
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="${1:?}"
+export PATH="$HOME/.local/bin:$PATH"
+for eng in exllamav3 maya basalt; do
+    if [[ -d "$ROOT/engines/$eng/wheels" ]] && ls "$ROOT/engines/$eng/wheels"/*.whl >/dev/null 2>&1; then
+        if [[ ! -x "$ROOT/engines/$eng/.venv/bin/python" ]]; then
+            uv venv --python 3.12 "$ROOT/engines/$eng/.venv"
+        fi
+        uv pip install --python "$ROOT/engines/$eng/.venv/bin/python" --no-index --no-deps "$ROOT/engines/$eng/wheels"/*.whl
+    fi
+done
+EOF
+chmod +x "$STAGE/post-restore.sh"
+
+python3 - "$STAGE/ARTIFACT_INFO.json" "$ARTIFACT_KEY" "$ARCH" "$GLIBC_VER" "$BUILD_TARGET" <<'\''PY'\''
+import json, sys, time
+out, key, arch, glibc, target = sys.argv[1:6]
+info = {
+    "artifact_key": key,
+    "gpu_family": "nvidia-blackwell-only",
+    "cuda_archs": [a for a in arch.split(";") if a],
+    "glibc": glibc,
+    "build_target": target,
+    "engines": ["exllamav3", "maya", "llama.cpp", "basalt"],
+    "includes": ["bin", "config", "llms-src", "patches", "bench", "tools", "post-restore.sh"],
+    "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+}
+with open(out, "w", encoding="utf-8") as fh:
+    json.dump(info, fh, indent=2)
+    fh.write("\n")
+PY
+
+# Pack the single unified image (excluding live venvs, downloaded model weights, caches, and logs)
+mkdir -p "$(dirname "$OUT_FILE")"
+tar \
+    --exclude=".venv" \
+    --exclude="engines/*/.venv" \
+    --exclude="models" \
+    --exclude="engram" \
+    --exclude="cache" \
+    --exclude="logs" \
+    --exclude="artifact-cache" \
+    --exclude="src" \
+    -czf "${OUT_FILE}.tmp" -C "$STAGE" .
 mv -f "${OUT_FILE}.tmp" "$OUT_FILE"
 ls -lh "$OUT_FILE"
 echo "wrote $OUT_FILE"
 '
 
+if [[ "$BUILD_TARGET" == "colab-g4" ]]; then
+    command -v colab >/dev/null 2>&1 || die "colab CLI not found on PATH"
+    if ! colab status -s "$SESSION" >/dev/null 2>&1; then
+        if [[ -n "$QUOTA_PROJECT" ]]; then
+            uv run --directory "$REPO_DIR" --extra gguf --extra colab python - "$SESSION" "$GPU" "$QUOTA_PROJECT" <<'PY'
+import sys
+from llms.colab.gdrive import get_access_token
+from llms.colab.transport import provision_colab_runtime
+provision_colab_runtime(get_access_token(), session_name=sys.argv[1], gpu=sys.argv[2], quota_project=sys.argv[3])
+PY
+        else
+            colab new -s "$SESSION" --gpu "$GPU"
+        fi
+    fi
+
+    PROXY_CMD="colab ssh --proxy-mode -s ${SESSION}"
+    SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o "ProxyCommand=$PROXY_CMD")
+
+    echo "[build-image] uploading repo source (engines/configs/scripts/patches/bench/tools) to Colab $SESSION"
+    tar \
+        --exclude=".git" \
+        --exclude=".venv" \
+        --exclude="dist" \
+        --exclude="outputs" \
+        --exclude="results" \
+        --exclude="__pycache__" \
+        --exclude=".codegraph" \
+        -czf - -C "$REPO_DIR" . \
+        | ssh "${SSH_OPTS[@]}" root@colab "rm -rf /tmp/llms-image-repo && mkdir -p /tmp/llms-image-repo && tar -xz -C /tmp/llms-image-repo"
+
+    echo "[build-image] building unified Blackwell image ($ARTIFACT_KEY, arch=$ARCH) on Colab $SESSION"
+    ssh "${SSH_OPTS[@]}" root@colab \
+        "ARTIFACT_KEY=$(printf %q "$ARTIFACT_KEY") ARCH=$(printf %q "$ARCH") BASALT_MODELS=$(printf %q "$BASALT_MODELS") BUILD_TARGET=colab-g4 STAGE_DIR=$(printf %q "$REMOTE_ROOT") REPO_SRC=/tmp/llms-image-repo bash -s" \
+        <<< "$UNIFIED_BUILD_BODY"
+
+    if [[ "$PULL_ARTIFACT" -eq 1 ]]; then
+        mkdir -p "$OUT_DIR"
+        REMOTE_TAR="$(ssh "${SSH_OPTS[@]}" root@colab "ls -1t /content/${ARTIFACT_KEY}-glibc*.tar.gz | head -n1")"
+        LOCAL_TAR="$OUT_DIR/$(basename "$REMOTE_TAR")"
+        echo "[build-image] pulling $REMOTE_TAR -> $LOCAL_TAR"
+        ssh "${SSH_OPTS[@]}" root@colab "cat $(printf %q "$REMOTE_TAR")" > "${LOCAL_TAR}.tmp"
+        mv -f "${LOCAL_TAR}.tmp" "$LOCAL_TAR"
+        ls -lh "$LOCAL_TAR"
+    fi
+
+    if [[ "$STOP_SESSION" -eq 1 ]]; then
+        colab stop -s "$SESSION"
+    fi
+    exit 0
+fi
+
+# Opt-in local container build
+[[ "$RUNTIME" != "none" ]] || die "neither podman nor docker found on PATH"
+mkdir -p "$OUT_DIR"
 exec "$RUNTIME" run --rm \
-    -e "ENGINE=$ENGINE" \
-    -e "ARCH=$ARCH" \
     -e "ARTIFACT_KEY=$ARTIFACT_KEY" \
-    -e "EXL3_VERSION=$EXL3_VERSION" \
+    -e "ARCH=$ARCH" \
     -e "BASALT_MODELS=$BASALT_MODELS" \
+    -e "BUILD_TARGET=local-container" \
+    -e "STAGE_DIR=/tmp/stage" \
+    -e "REPO_SRC=/repo" \
+    -e "OUT_TARBALL=/out/${ARTIFACT_KEY}-glibc2.39.tar.gz" \
     -v "$REPO_DIR:/repo:ro" \
     -v "$OUT_DIR:/out" \
     "$BASE_IMAGE" \
-    bash -c "$BUILD_SCRIPT"
+    bash -c "$UNIFIED_BUILD_BODY"

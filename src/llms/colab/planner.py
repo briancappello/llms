@@ -10,12 +10,14 @@ from ..errors import ManagerError
 from ..manager import render_config
 from ..settings import Settings
 from .catalog import (
+    BLACKWELL_MIN_CC,
     DEFAULT_G4_HARDWARE,
     Catalog,
     EngineSpec,
     HardwareSpec,
     ModelProfile,
     QuantVariant,
+    is_blackwell_cc,
 )
 
 DEFAULT_REMOTE_ROOT = "/content/colab-llms"
@@ -276,6 +278,12 @@ def evaluate_fit(
 
     warnings = []
     errors = []
+
+    if engine.id != "mock" and hardware.vram_gib > 0 and not is_blackwell_cc(hardware.compute_capability):
+        errors.append(
+            f"Colab unified image supports NVIDIA Blackwell GPUs only (sm_{BLACKWELL_MIN_CC}+ / sm_120); "
+            f"host has sm_{hardware.compute_capability or '?'} ({hardware.gpu_name})"
+        )
 
     if engine.id == "basalt" and profile.family == "glm5next" and parallel > 1:
         warnings.append(

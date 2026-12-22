@@ -14,6 +14,7 @@ from llms.colab import (  # noqa: E402
     load_catalog,
     plan_provision,
 )
+from llms.colab.catalog import UNIFIED_COLAB_ARTIFACT_KEY  # noqa: E402
 from llms.colab.planner import (  # noqa: E402
     build_tabby_config,
     parse_ctx_tokens,
@@ -196,6 +197,58 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertIn("4", maya_cfg["args"])
         swap = yaml.safe_load(plan.rendered_swap_yaml)
         self.assertIn("run-maya.sh", swap["models"]["hydra-1-flash"]["cmd"])
+
+    def test_single_unified_colab_blackwell_image_enforced(self):
+        for eid, spec in self.catalog.engines.items():
+            if eid != "mock":
+                self.assertEqual(spec.artifact_key, UNIFIED_COLAB_ARTIFACT_KEY)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_overlay = Path(tmp) / "bad.json"
+            bad_overlay.write_text(
+                json.dumps(
+                    {
+                        "engines": {
+                            "rogue": {
+                                "id": "rogue",
+                                "kind": "custom",
+                                "formats": ["gguf"],
+                                "artifact_key": "rogue-separate-image",
+                                "server_relpath": "engines/rogue/run.sh",
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ManagerError):
+                load_catalog(bad_overlay)
+
+    def test_non_blackwell_nvidia_gpus_are_rejected_and_blackwell_accepted(self):
+        for bad_cc, gpu_name in (("75", "Tesla T4"), ("80", "A100"), ("89", "L4"), ("90", "H100")):
+            hw = HardwareSpec(
+                name=f"colab-{gpu_name.lower()}",
+                gpu_name=gpu_name,
+                compute_capability=bad_cc,
+                vram_gib=96.0,
+                ram_gib=177.0,
+                disk_free_gib=250.0,
+            )
+            plan = plan_provision(self.catalog, [Selection(model="hydra", engine="maya")], hardware=hw)
+            self.assertFalse(plan.ok, f"expected {gpu_name} (sm_{bad_cc}) to be rejected")
+            self.assertTrue(any("Blackwell GPUs only" in e for e in plan.errors))
+
+        for ok_cc, gpu_name in (("100", "NVIDIA B200"), ("120", "NVIDIA RTX PRO 6000 Blackwell")):
+            hw = HardwareSpec(
+                name=f"colab-{ok_cc}",
+                gpu_name=gpu_name,
+                compute_capability=ok_cc,
+                vram_gib=96.0,
+                ram_gib=177.0,
+                disk_free_gib=250.0,
+            )
+            plan = plan_provision(self.catalog, [Selection(model="hydra", engine="maya")], hardware=hw)
+            self.assertTrue(plan.ok, f"expected {gpu_name} (sm_{ok_cc}) to succeed: {plan.errors}")
 
     def test_cpu_only_host_sets_gpu_memory_mib_none(self):
         cpu_hw = HardwareSpec(

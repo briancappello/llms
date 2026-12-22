@@ -6,15 +6,27 @@ import shlex
 import urllib.parse
 
 from ..errors import ManagerError
-from .catalog import EngineSpec, HardwareSpec
+from .catalog import (
+    BLACKWELL_CUDA_ARCHS,
+    UNIFIED_COLAB_ARTIFACT_KEY,
+    EngineSpec,
+    HardwareSpec,
+)
 from .gcs import GCS_JSON_API, model_gcs_prefix, remote_gcs_pull_script
 from .gcs_fuse import remote_stream_fuse_mount_script
 from .planner import ResolvedTarget
 
 
-def artifact_filename(engine: EngineSpec, glibc_version: str = "") -> str:
+def unified_artifact_filename(glibc_version: str = "") -> str:
     tag = f"-glibc{glibc_version}" if glibc_version else ""
-    return f"{engine.artifact_key}{tag}.tar.gz"
+    return f"{UNIFIED_COLAB_ARTIFACT_KEY}{tag}.tar.gz"
+
+
+def artifact_filename(engine: EngineSpec, glibc_version: str = "") -> str:
+    if engine.id == "mock":
+        tag = f"-glibc{glibc_version}" if glibc_version else ""
+        return f"{engine.artifact_key}{tag}.tar.gz"
+    return unified_artifact_filename(glibc_version)
 
 
 def mock_server_script() -> str:
@@ -100,6 +112,7 @@ def _cache_restore_snippet(
     names = [artifact_filename(engine, glibc_version), artifact_filename(engine, "")]
     quoted_names = " ".join(shlex.quote(n) for n in dict.fromkeys(names))
     lines = [
+        f"REMOTE_ROOT={shlex.quote(remote_root)}",
         f"TARGET_DIR={shlex.quote(target_dir)}",
         "CACHE_HIT=0",
         f"if [[ -x {shlex.quote(f'{remote_root}/{engine.server_relpath}')} ]]; then",
@@ -112,30 +125,30 @@ def _cache_restore_snippet(
         gcs_url = f"{GCS_JSON_API}/b/{urllib.parse.quote(gcs_bucket, safe='')}/o/{enc_obj}?alt=media"
         lines += [
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
-            f"    echo '[engine] streaming prebuilt artifact from gs://{gcs_bucket}/{gcs_object_name}'",
-            "    mkdir -p \"$TARGET_DIR\"",
+            f"    echo '[image] streaming unified Blackwell image from gs://{gcs_bucket}/{gcs_object_name}'",
+            "    mkdir -p \"$REMOTE_ROOT\"",
             "    GCS_HDRS=(-H \"Authorization: Bearer $GCS_ACCESS_TOKEN\")",
             "    if [[ -n \"${GCS_QUOTA_PROJECT:-}\" ]]; then GCS_HDRS+=(-H \"X-Goog-User-Project: $GCS_QUOTA_PROJECT\"); fi",
-            f"    curl -fsSL \"${{GCS_HDRS[@]}}\" {shlex.quote(gcs_url)} | tar -xz -C \"$TARGET_DIR\"",
-            "    if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
-            "        \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            f"    curl -fsSL \"${{GCS_HDRS[@]}}\" {shlex.quote(gcs_url)} | tar -xz -C \"$REMOTE_ROOT\"",
+            "    if [[ -x \"$REMOTE_ROOT/post-restore.sh\" ]]; then",
+            "        \"$REMOTE_ROOT/post-restore.sh\" \"$REMOTE_ROOT\"",
             "    fi",
-            "    CACHE_HIT=1",
+            f"    if [[ -x {shlex.quote(f'{remote_root}/{engine.server_relpath}')} ]]; then CACHE_HIT=1; fi",
             "fi",
         ]
     if gdrive_file_id:
         gdrive_url = f"https://www.googleapis.com/drive/v3/files/{gdrive_file_id}?alt=media"
         lines += [
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
-            f"    echo '[engine] streaming prebuilt artifact from Google Drive (id={gdrive_file_id})'",
-            "    mkdir -p \"$TARGET_DIR\"",
+            f"    echo '[image] streaming unified Blackwell image from Google Drive (id={gdrive_file_id})'",
+            "    mkdir -p \"$REMOTE_ROOT\"",
             "    GDRIVE_HDRS=(-H \"Authorization: Bearer $GDRIVE_ACCESS_TOKEN\")",
             "    if [[ -n \"${GDRIVE_QUOTA_PROJECT:-}\" ]]; then GDRIVE_HDRS+=(-H \"X-Goog-User-Project: $GDRIVE_QUOTA_PROJECT\"); fi",
-            f"    curl -fsSL \"${{GDRIVE_HDRS[@]}}\" {shlex.quote(gdrive_url)} | tar -xz -C \"$TARGET_DIR\"",
-            "    if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
-            "        \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            f"    curl -fsSL \"${{GDRIVE_HDRS[@]}}\" {shlex.quote(gdrive_url)} | tar -xz -C \"$REMOTE_ROOT\"",
+            "    if [[ -x \"$REMOTE_ROOT/post-restore.sh\" ]]; then",
+            "        \"$REMOTE_ROOT/post-restore.sh\" \"$REMOTE_ROOT\"",
             "    fi",
-            "    CACHE_HIT=1",
+            f"    if [[ -x {shlex.quote(f'{remote_root}/{engine.server_relpath}')} ]]; then CACHE_HIT=1; fi",
             "fi",
         ]
     if remote_cache_dir:
@@ -144,13 +157,13 @@ def _cache_restore_snippet(
             f"    for fname in {quoted_names}; do",
             f"        cand={shlex.quote(remote_cache_dir)}/\"$fname\"",
             "        if [[ -f \"$cand\" ]]; then",
-            "            echo \"[engine] restoring cached artifact $cand\"",
-            "            mkdir -p \"$TARGET_DIR\"",
-            "            tar -xzf \"$cand\" -C \"$TARGET_DIR\"",
-            "            if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
-            "                \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            "            echo \"[image] restoring unified Blackwell image $cand\"",
+            "            mkdir -p \"$REMOTE_ROOT\"",
+            "            tar -xzf \"$cand\" -C \"$REMOTE_ROOT\"",
+            "            if [[ -x \"$REMOTE_ROOT/post-restore.sh\" ]]; then",
+            "                \"$REMOTE_ROOT/post-restore.sh\" \"$REMOTE_ROOT\"",
             "            fi",
-            "            CACHE_HIT=1",
+            f"            if [[ -x {shlex.quote(f'{remote_root}/{engine.server_relpath}')} ]]; then CACHE_HIT=1; fi",
             "            break",
             "        fi",
             "    done",
@@ -163,13 +176,13 @@ def _cache_restore_snippet(
             f"    for fname in {quoted_names}; do",
             f"        url={shlex.quote(base)}/\"$fname\"",
             "        if curl -fsSL --head \"$url\" >/dev/null 2>&1; then",
-            "            echo \"[engine] downloading prebuilt artifact $url\"",
-            "            mkdir -p \"$TARGET_DIR\"",
-            "            curl -fsSL \"$url\" | tar -xz -C \"$TARGET_DIR\"",
-            "            if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
-            "                \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            "            echo \"[image] downloading unified Blackwell image $url\"",
+            "            mkdir -p \"$REMOTE_ROOT\"",
+            "            curl -fsSL \"$url\" | tar -xz -C \"$REMOTE_ROOT\"",
+            "            if [[ -x \"$REMOTE_ROOT/post-restore.sh\" ]]; then",
+            "                \"$REMOTE_ROOT/post-restore.sh\" \"$REMOTE_ROOT\"",
             "            fi",
-            "            CACHE_HIT=1",
+            f"            if [[ -x {shlex.quote(f'{remote_root}/{engine.server_relpath}')} ]]; then CACHE_HIT=1; fi",
             "            break",
             "        fi",
             "    done",
@@ -178,7 +191,7 @@ def _cache_restore_snippet(
     return "\n".join(lines)
 
 
-def _cache_save_snippet(engine: EngineSpec, target_dir: str, glibc_version: str,
+def _cache_save_snippet(engine: EngineSpec, remote_root: str, glibc_version: str,
                         remote_cache_dir: str | None, save_artifacts: bool) -> str:
     if not (save_artifacts and remote_cache_dir):
         return ""
@@ -186,8 +199,8 @@ def _cache_save_snippet(engine: EngineSpec, target_dir: str, glibc_version: str,
     return "\n".join([
         "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
         f"    mkdir -p {shlex.quote(remote_cache_dir)}",
-        f"    echo '[engine] saving built artifact to {dest}'",
-        f"    tar -czf {shlex.quote(dest)}.tmp -C {shlex.quote(target_dir)} . && mv -f {shlex.quote(dest)}.tmp {shlex.quote(dest)}",
+        f"    echo '[image] saving unified Blackwell image to {dest}'",
+        f"    tar --exclude='models' --exclude='engram' --exclude='cache' --exclude='logs' --exclude='artifact-cache' --exclude='src' --exclude='.venv' -czf {shlex.quote(dest)}.tmp -C {shlex.quote(remote_root)} . && mv -f {shlex.quote(dest)}.tmp {shlex.quote(dest)}",
         "fi",
     ])
 
@@ -208,7 +221,7 @@ def engine_install_script(
 ) -> str:
     """Return a bash script that installs the requested engine via cache or source build."""
     target_dir = f"{remote_root}/engines/{engine.id}"
-    cc = hardware.compute_capability or "120"
+    cc = ";".join(BLACKWELL_CUDA_ARCHS)
     glibc = hardware.glibc_version or ""
 
     if engine.id == "mock":
@@ -231,7 +244,7 @@ def engine_install_script(
         gcs_bucket=gcs_bucket,
         gcs_object_name=gcs_object_name,
     )
-    save = _cache_save_snippet(engine, target_dir, glibc, remote_cache_dir, save_artifacts)
+    save = _cache_save_snippet(engine, remote_root, glibc, remote_cache_dir, save_artifacts)
     no_build_guard = (
         f"if [[ \"$CACHE_HIT\" -eq 0 ]]; then echo 'error: no cached artifact for {engine.id} and --no-build set' >&2; exit 1; fi"
         if no_build
@@ -242,7 +255,7 @@ def engine_install_script(
         build_block = "\n".join([
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
             f"    LLMS_OPT_DIR={shlex.quote(f'{remote_root}/opt')} LLMS_SRC_DIR={shlex.quote(f'{remote_root}/src/llama.cpp')} "
-            f"{shlex.quote(f'{remote_root}/llms-src/bin/build-engine')} colab-cuda cuda --arch {shlex.quote(cc)}",
+            f"{shlex.quote(f'{remote_root}/llms-src/bin/build-engine')} colab-cuda cuda --arch {shlex.quote(hardware.compute_capability or '120')}",
             f"    rm -rf {shlex.quote(target_dir)} && mkdir -p {shlex.quote(f'{remote_root}/engines')}",
             f"    ln -sfn {shlex.quote(f'{remote_root}/opt/llama.cpp-colab-cuda')} {shlex.quote(target_dir)}",
             "fi",

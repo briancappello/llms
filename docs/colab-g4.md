@@ -60,13 +60,36 @@ storage. If you also want to cache prebuilt engine tarballs (`exllamav3` /
 
 ---
 
-## Primary Target Stack: ExLlamaV3 + TabbyAPI (4x512K / 4x768K / 4x1M Agentic Coding)
+## Single Unified Colab Blackwell Image Policy (Strictly Enforced)
+
+There is **strictly ONE image/artifact** for Google Colab across this entire repository:
+
+- **Canonical artifact key:** `colab-blackwell-cu13` (`colab-blackwell-cu13-glibc2.39.tar.gz`)
+- **Supported GPUs (Blackwell NVIDIA only):** `sm_100;sm_120` (e.g., Colab G4 RTX PRO 6000 Blackwell `sm_120`, B200/GB200 `sm_100`). Non-Blackwell GPUs (`sm_75` T4, `sm_80` A100, `sm_89` L4, `sm_90` H100) are rejected mechanically by `llms colab` and `bin/build-colab-artifact`.
+- **No per-engine or per-model images:** Every non-`mock` engine in `src/llms/colab/data/profiles.json` MUST declare `"artifact_key": "colab-blackwell-cu13"` (enforced at catalog load time and in unit tests). `bin/build-colab-artifact` refuses per-engine image targets (`exllamav3`, `maya`, `llama.cpp`, `basalt`, `strata`).
+- **Complete batteries-included payload:** The single unified image unpacks directly into `/content/colab-llms` and includes:
+  - **All inference engines** (compiled for Blackwell `sm_100;sm_120` with offline Python wheelhouses): `exllamav3` + `tabbyAPI` (with local patches baked), `maya` (`mw00/project-maya`), `llama.cpp`, and `basalt`
+  - **Orchestration & scripts:** `llama-swap`, `llms` CLI/package (`llms-src/`), `bin/*` (`build-engine`, `colab-g4`, `colab-video`, `space-audit`), `config/*`, `patches/*`
+  - **Development & benchmarking tooling:** `bench/`, `tools/`, `uv`, `cmake`, `ninja`, `post-restore.sh`, and `ARTIFACT_INFO.json`
+- **Build on Colab G4 (not localhost):** Always build the unified image natively on a Colab G4 Blackwell VM rather than on localhost:
+
+```bash
+# Build the single unified Blackwell image on Colab G4 (all engines + configs + scripts + dev tooling)
+bin/build-colab-artifact --on-colab -s g4 --pull
+```
+
+---
+
+## Primary Target Stack: Unified Colab Blackwell Engines (`ExLlamaV3`, `Project Maya`, `llama.cpp`, `Basalt`)
 
 Default configuration is tuned for **long-context agentic coding** with **4
 simultaneous sessions**, **MoE pinned-RAM expert streaming**, **sparse KV system-RAM
 offload** (`sparse_kv_sysmem_layers=999`), **MTP + hybrid code-edit drafting**, and
 **Q8 KV cache**:
 
+- **Perplexity Hydra 1 Flash 321B-A18B** (`hydra`, default `gguf:q4-k-xl` on `maya`):
+  - `Xylolabs/hydra-1-flash-GGUF` `Q4_K_XL` (`182.2 GiB`, Mean KL `0.109`), indexed in place via Project Maya's `tools/iq_pack.py --compat-bf16` (no `experts.bin` copy) and served with `--glm-ram-resident --kv-streaming on --expert-cache auto --parallel 4` so all weights stay exclusively in VRAM + pinned RAM with zero disk reads during inference.
+  - Also supports `gguf:iq4-xs` (`143.1 GiB`) and `basalt:nvfp4` (`Xylolabs/hydra-1-flash-Basalt`, `173.6 GiB`, single-slot).
 - **GLM-5.3-Flash** (`glm`, default `exl3:4bpw-ablit`):
   - `MikeRoz/GLM-5.3-Flash-Uncensored-4.05bpw-h6-exl3` (public 4.05 bpw `mul1` uncensored EXL3 + native MTP, 153.8 GiB; auto-splits cold experts into pinned RAM while keeping ~140+ hot experts/layer + 16 promote-on-miss slots in VRAM).
   - Also supports gated abliterated alternatives (`exl3:4bpw-tensorfold-ablit`, `exl3:4bpw-cyber`) when `HF_TOKEN` has repo access, or `exl3:sc-4.10bpw` (`turboderp/GLM-5.3-Flash-exl3`).
@@ -91,17 +114,16 @@ bin/colab-g4 plan glm --ctx 512k --parallel 4 --show-engine-config
 bin/colab-g4 plan nemochonk --ctx 512k --parallel 4 --show-engine-config
 ```
 
-### Build the prebuilt Ubuntu 24.04 `exllamav3` + `tabbyAPI` `sm_120` package locally
+### Build the single unified Colab Blackwell image on Colab G4
 
 ```bash
-bin/build-colab-artifact exllamav3 --arch 120
+# Builds all engines (exllamav3, maya, llama.cpp, basalt) + configs + scripts + dev tooling on G4
+bin/build-colab-artifact --on-colab -s g4 --pull
 ```
 
-This creates `dist/colab-artifacts/exllamav3-tabbyapi-cu13-sm120-glibc2.39.tar.gz`
-(containing `tabbyAPI`, `torch 2.11.0+cu130`, `triton`, `flash-linear-attention`,
-and `exllamav3 1.7.5+cu132`) and validates all generated TabbyAPI configs
-against `TabbyConfigModel.model_validate(...)` inside Ubuntu 24.04 before
-packing.
+This creates `dist/colab-artifacts/colab-blackwell-cu13-glibc2.39.tar.gz`
+(containing all Blackwell `sm_100;sm_120` engines, offline wheelhouses,
+`llama-swap`, `llms-src`, configs, scripts, patches, and benchmark/dev tooling).
 
 ### Provision and connect
 

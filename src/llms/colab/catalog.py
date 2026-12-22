@@ -8,6 +8,22 @@ from ..errors import ManagerError
 
 DEFAULT_PROFILES_PATH = Path(__file__).resolve().parent / "data" / "profiles.json"
 
+# Strictly enforced single unified Colab image contract (NVIDIA Blackwell GPUs only).
+UNIFIED_COLAB_ARTIFACT_KEY = "colab-blackwell-cu13"
+BLACKWELL_MIN_CC = 100
+BLACKWELL_CUDA_ARCHS = ("100", "120")
+UNIFIED_COLAB_ENGINES = ("exllamav3", "maya", "llama.cpp", "basalt")
+
+
+def parse_compute_capability(raw: str) -> int | None:
+    digits = "".join(ch for ch in (raw or "") if ch.isdigit())
+    return int(digits) if digits else None
+
+
+def is_blackwell_cc(raw: str) -> bool:
+    cc = parse_compute_capability(raw)
+    return cc is not None and cc >= BLACKWELL_MIN_CC
+
 
 @dataclass(frozen=True)
 class HardwareSpec:
@@ -256,6 +272,12 @@ def load_catalog(extra_path: str | Path | None = None) -> Catalog:
         for bucket in ("engines", "models", "hardware_presets"):
             raw.setdefault(bucket, {}).update(overlay.get(bucket, {}))
     engines = {eid: _parse_engine(spec) for eid, spec in raw["engines"].items()}
+    for eid, spec in engines.items():
+        if eid != "mock" and spec.artifact_key != UNIFIED_COLAB_ARTIFACT_KEY:
+            raise ManagerError(
+                f"engine {eid!r} declares artifact_key={spec.artifact_key!r}; "
+                f"only one unified Colab Blackwell image ({UNIFIED_COLAB_ARTIFACT_KEY!r}) is allowed"
+            )
     models = {mid: _parse_model(spec) for mid, spec in raw["models"].items()}
     hardware = {
         hid: HardwareSpec(

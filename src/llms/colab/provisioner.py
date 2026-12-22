@@ -183,7 +183,11 @@ def build_llms_source_tarball(repo_root: Path = REPO_ROOT) -> bytes:
         "README.md",
         "LICENSE",
         "src/llms",
-        "bin/build-engine",
+        "bin",
+        "config",
+        "patches",
+        "bench",
+        "tools",
         "proxy",
     ]
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
@@ -367,50 +371,58 @@ def provision(
     seen_engines = []
     google_token: str | None = None
     quota_project = options.gcp_quota_project or options.gdrive_quota_project
+    uploaded_cache = None
+    unified_gcs_object: str | None = None
+    unified_gdrive_file_id: str | None = None
+    unified_checked = False
     for target in plan.targets:
         if target.engine.id in seen_engines:
             continue
         seen_engines.append(target.engine.id)
         gcs_object_name: str | None = None
         gdrive_file_id: str | None = None
-        candidates = list(dict.fromkeys([
-            artifact_filename(target.engine, hardware.glibc_version),
-            artifact_filename(target.engine, ""),
-        ]))
-        if options.gcs_bucket and target.engine.id != "mock":
-            if google_token is None:
-                google_token = get_access_token()
-            found_gcs = find_artifact_object(
-                google_token,
-                options.gcs_bucket,
-                candidates,
-                quota_project=quota_project,
-            )
-            if found_gcs:
-                gcs_object_name = found_gcs["name"]
-                log(f"      [gcs] matched cached artifact gs://{options.gcs_bucket}/{gcs_object_name}")
-        if gcs_object_name is None and options.gdrive_cache and target.engine.id != "mock":
-            if google_token is None:
-                google_token = get_access_token()
-            found = find_cached_file(
-                google_token,
-                candidates,
-                folder_name=options.gdrive_folder,
-                quota_project=quota_project,
-            )
-            if found:
-                gdrive_file_id = found["id"]
-                log(f"      [gdrive] matched cached artifact {found['name']} (id={gdrive_file_id})")
-        uploaded_cache = None
-        if gcs_object_name is None and gdrive_file_id is None:
-            uploaded_cache = _upload_matching_local_artifact(
-                transport,
-                artifact_dir=options.artifact_dir,
-                remote_root=options.remote_root,
-                engine_spec=target.engine,
-                glibc_version=hardware.glibc_version,
-                log=log,
-            )
+        if target.engine.id != "mock":
+            if not unified_checked:
+                unified_checked = True
+                candidates = list(dict.fromkeys([
+                    artifact_filename(target.engine, hardware.glibc_version),
+                    artifact_filename(target.engine, ""),
+                ]))
+                if options.gcs_bucket:
+                    if google_token is None:
+                        google_token = get_access_token()
+                    found_gcs = find_artifact_object(
+                        google_token,
+                        options.gcs_bucket,
+                        candidates,
+                        quota_project=quota_project,
+                    )
+                    if found_gcs:
+                        unified_gcs_object = found_gcs["name"]
+                        log(f"      [gcs] matched unified Blackwell image gs://{options.gcs_bucket}/{unified_gcs_object}")
+                if unified_gcs_object is None and options.gdrive_cache:
+                    if google_token is None:
+                        google_token = get_access_token()
+                    found = find_cached_file(
+                        google_token,
+                        candidates,
+                        folder_name=options.gdrive_folder,
+                        quota_project=quota_project,
+                    )
+                    if found:
+                        unified_gdrive_file_id = found["id"]
+                        log(f"      [gdrive] matched unified Blackwell image {found['name']} (id={unified_gdrive_file_id})")
+                if unified_gcs_object is None and unified_gdrive_file_id is None:
+                    uploaded_cache = _upload_matching_local_artifact(
+                        transport,
+                        artifact_dir=options.artifact_dir,
+                        remote_root=options.remote_root,
+                        engine_spec=target.engine,
+                        glibc_version=hardware.glibc_version,
+                        log=log,
+                    )
+            gcs_object_name = unified_gcs_object
+            gdrive_file_id = unified_gdrive_file_id
         effective_cache = uploaded_cache or options.remote_cache_dir
         script = engine_install_script(
             target.engine,

@@ -49,13 +49,32 @@ class ColabCliTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
 
         res = subprocess.run(
-            [str(REPO / "bin/build-colab-artifact"), "exllamav3", "--print-plan", "--arch", "120"],
+            [str(REPO / "bin/build-colab-artifact"), "--print-plan"],
             capture_output=True,
             text=True,
         )
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("artifact_key=exllamav3-tabbyapi-cu13-sm120", res.stdout)
-        self.assertIn("base_image=ubuntu:24.04", res.stdout)
+        self.assertIn("artifact_key=colab-blackwell-cu13", res.stdout)
+        self.assertIn("arch=100;120", res.stdout)
+        self.assertIn("build_target=colab-g4", res.stdout)
+        self.assertIn("engines=exllamav3,maya,llama.cpp,basalt", res.stdout)
+
+        # Strictly enforce ONE unified Colab Blackwell image (reject per-engine & non-Blackwell builds).
+        res_split = subprocess.run(
+            [str(REPO / "bin/build-colab-artifact"), "exllamav3", "--print-plan"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(res_split.returncode, 0)
+        self.assertIn("per-engine Colab images are forbidden", res_split.stderr)
+
+        res_non_bw = subprocess.run(
+            [str(REPO / "bin/build-colab-artifact"), "--arch", "89", "--print-plan"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(res_non_bw.returncode, 0)
+        self.assertIn("non-Blackwell CUDA arch", res_non_bw.stderr)
 
 
 if __name__ == "__main__":
