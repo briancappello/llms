@@ -651,10 +651,10 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
     }
     if use_mtp:
         draft_cfg.update({
-            "draft_num_tokens": 5,
+            "draft_num_tokens": 3,
             "dynamic_draft": True,
-            "draft_confidence": 0.25,
-            "draft_max_rows": 0,
+            "draft_confidence": 0.35,
+            "draft_max_rows": 12,
         })
 
     memory_cfg: dict = {
