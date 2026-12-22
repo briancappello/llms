@@ -654,7 +654,8 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
             "draft_num_tokens": 5,
             "dynamic_draft": True,
             "draft_confidence": 0.3,
-            "draft_max_rows": max(4, target.parallel * 3),
+            "draft_max_rows": 0,
+            "sparse_draft_head": 8192,
         })
 
     memory_cfg: dict = {
