@@ -540,6 +540,12 @@ def plan_provision(
         engine_envs.setdefault(engine.id, {}).update(variant.env)
         if sparse_kv_layers > 0 and engine.id == "exllamav3":
             engine_envs[engine.id]["EXL3_SPARSE_KV_SYSMEM_LAYERS"] = str(sparse_kv_layers)
+        if sel.sysmem_kv_cache_mib == 32768 and variant.total_mem_gib >= 180.0 and hardware.ram_gib > 0 and hardware.ram_gib < 256.0:
+            eff_sysmem_kv = 8192
+            eff_sysmem_rec = min(sel.sysmem_recurrent_cache_mib, 4096)
+        else:
+            eff_sysmem_kv = sel.sysmem_kv_cache_mib
+            eff_sysmem_rec = sel.sysmem_recurrent_cache_mib
         resolved_targets.append(
             ResolvedTarget(
                 entry_name=entry_name,
@@ -551,8 +557,8 @@ def plan_provision(
                 kv_mode=sel.kv_mode,
                 cpu_moe_split_experts=cpu_split,
                 sparse_kv_sysmem_layers=sparse_kv_layers,
-                sysmem_kv_cache_mib=sel.sysmem_kv_cache_mib,
-                sysmem_recurrent_cache_mib=sel.sysmem_recurrent_cache_mib,
+                sysmem_kv_cache_mib=eff_sysmem_kv,
+                sysmem_recurrent_cache_mib=eff_sysmem_rec,
                 enable_mtp=sel.enable_mtp,
                 hybrid_draft_tokens=sel.hybrid_draft_tokens,
                 extra_args=tuple(sel.extra_args),
@@ -636,7 +642,7 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
         "recurrent_checkpoint_interval": 16384,
         "reasoning": True,
         "tool_calls_in_reasoning": True,
-        "tool_format": "auto",
+        "tool_format": "mistral" if target.profile.family == "mistral5" else "auto",
     }
     if target.cpu_moe_split_experts and target.cpu_moe_split_experts > 0:
         model_cfg["cpu_moe_split_experts"] = target.cpu_moe_split_experts

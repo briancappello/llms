@@ -207,7 +207,7 @@ class RollingStreamFS(Operations):
         self.dir_entries = {k: sorted(v) for k, v in entries.items()}
         self.shard_order = sorted(
             f for f, meta in self.files.items()
-            if meta["size"] > self.small_file_bytes
+            if meta["size"] > self.small_file_bytes and f not in self._headers
         )
         total_gib = sum(m["size"] for m in self.files.values()) / (1024**3)
         label = f"gs://{self.bucket}/{self.prefix}" if self.source == "gcs" else f"hf://{self.repo}@{self.revision}"
