@@ -96,7 +96,7 @@ class ColabProvisionerTests(unittest.TestCase):
 
     def test_engine_scripts_cover_all_engines_and_cache_paths(self):
         hw = probe_remote(FakeTransport(self.g4_probe))
-        for engine_id in ("llama.cpp", "exllamav3", "basalt", "strata", "mock"):
+        for engine_id in ("llama.cpp", "exllamav3", "basalt", "maya", "strata", "mock"):
             spec = self.catalog.resolve_engine(engine_id)
             script = engine_install_script(
                 spec,
@@ -125,6 +125,16 @@ class ColabProvisionerTests(unittest.TestCase):
         script = model_prepare_script(plan.targets[0], remote_root="/content/colab-llms")
         self.assertIn("convert.py", script)
         self.assertIn("-name '*.gguf' -delete", script)
+
+    def test_model_prepare_script_for_maya_indexes_gguf_in_place(self):
+        plan = plan_provision(
+            self.catalog,
+            [Selection(model="hydra-1-flash", engine="maya", quant="gguf:q4-k-xl")],
+        )
+        script = model_prepare_script(plan.targets[0], remote_root="/content/colab-llms")
+        self.assertIn("iq_pack.py", script)
+        self.assertIn("--compat-bf16", script)
+        self.assertNotIn("--experts-bin", script)
 
     def test_provision_and_teardown_ssh_tunnel_preserves_other_endpoints(self):
         cfg = self.root / "llms-cfg"

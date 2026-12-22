@@ -350,6 +350,8 @@ def _model_artifact_path(remote_root: str, entry_name: str, engine: EngineSpec, 
     models_dir = f"{remote_root}/models/{entry_name}"
     if engine.id == "basalt":
         return f"{models_dir}/{entry_name}.basalt"
+    if engine.id == "maya":
+        return f"{models_dir}/pack"
     if engine.id == "exllamav3":
         return models_dir
     if engine.id == "mock":
@@ -445,6 +447,10 @@ def _registry_entry(remote_root: str, target: ResolvedTarget, *, is_default: boo
         cfg_path = f"{remote_root}/config/basalt/{target.entry_name}.json"
         entry["path"] = model_path
         entry["extra_args"] = [f"--config {cfg_path}", *extra]
+    elif engine.id == "maya":
+        cfg_path = f"{remote_root}/config/maya/{target.entry_name}.json"
+        entry["extra_args"] = [f"--config {cfg_path}", *extra]
+        entry["useModelName"] = target.entry_name
     elif engine.id == "strata":
         cfg_path = f"{remote_root}/config/strata/{target.entry_name}.json"
         entry["path"] = model_path
@@ -722,6 +728,41 @@ def render_engine_run_configs(plan: ProvisionPlan) -> dict[str, str]:
                 ],
             }
             files[f"{plan.remote_root}/config/basalt/{target.entry_name}.json"] = (
+                json.dumps(cfg, indent=2) + "\n"
+            )
+        elif target.engine.id == "maya":
+            pack_dir = f"{plan.remote_root}/models/{target.entry_name}/pack"
+            maya_args = [
+                "--glm-pack",
+                pack_dir,
+                "--max-context",
+                str(target.ctx),
+                "--expert-cache",
+                "auto",
+                "--prefill",
+                "auto",
+                "--kv-streaming",
+                "on",
+                "--glm-ram-resident",
+            ]
+            if target.parallel > 1:
+                maya_args += ["--parallel", str(min(target.parallel, 8))]
+            default_effort = (
+                (target.profile.reasoning or {}).get("default")
+                if isinstance(target.profile.reasoning, dict) and "effort" in target.profile.reasoning
+                else "max"
+            )
+            cfg = {
+                "exe": f"{plan.remote_root}/engines/maya/build/maya",
+                "args": maya_args,
+                "cwd": f"{plan.remote_root}/engines/maya",
+                "tokenizer": f"{pack_dir}/tokenizer",
+                "model_name": target.entry_name,
+                "gpu": [0],
+                "reasoning_effort": default_effort,
+                "web_ui": False,
+            }
+            files[f"{plan.remote_root}/config/maya/{target.entry_name}.json"] = (
                 json.dumps(cfg, indent=2) + "\n"
             )
         elif target.engine.id == "strata":

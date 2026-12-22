@@ -317,6 +317,46 @@ def engine_install_script(
             "EOF",
             f"chmod +x {shlex.quote(f'{target_dir}/run-basalt.sh')}",
         ])
+    elif engine.id == "maya":
+        llama_commit = "3cf03257f219afbe7334045ff7c6a06ac68c627d"
+        build_block = "\n".join([
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    if [[ ! -d {shlex.quote(f'{target_dir}/.git')} ]]; then",
+            f"        git clone --depth 1 {shlex.quote(engine.repo)} {shlex.quote(target_dir)}",
+            "    fi",
+            f"    LLAMA_DIR={shlex.quote(f'{target_dir}/third_party/llama.cpp')}",
+            "    if [[ ! -f \"$LLAMA_DIR/ggml/CMakeLists.txt\" ]]; then",
+            "        mkdir -p \"$LLAMA_DIR\"",
+            f"        curl -fsSL https://github.com/ggml-org/llama.cpp/archive/{llama_commit}.tar.gz | tar -xz --strip-components=1 -C \"$LLAMA_DIR\"",
+            "    fi",
+            f"    cmake -S {shlex.quote(target_dir)} -B {shlex.quote(f'{target_dir}/build')} -G Ninja -DCMAKE_BUILD_TYPE=Release "
+            f"-DMAYA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={shlex.quote(cc)} "
+            "-DMAYA_NATIVE_EXPERTS=ON -DMAYA_BUILD_TESTS=OFF -DMAYA_GGML_DIR=\"$LLAMA_DIR\"",
+            f"    cmake --build {shlex.quote(f'{target_dir}/build')} --target maya -j\"$(nproc)\"",
+            f"    if [[ ! -d {shlex.quote(f'{target_dir}/.venv')} ]]; then",
+            f"        uv venv --python 3.12 {shlex.quote(f'{target_dir}/.venv')}",
+            f"        uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} "
+            "numpy jinja2 regex pyyaml tqdm requests pillow psutil 'jsonschema>=4.18,<5'",
+            "    fi",
+            "fi",
+            f"cat <<'EOF' > {shlex.quote(f'{target_dir}/run-maya.sh')}",
+            "#!/usr/bin/env bash",
+            "set -euo pipefail",
+            f"DIR={shlex.quote(target_dir)}",
+            "CONFIG=''; HOST='127.0.0.1'; PORT='8080'",
+            "while [[ $# -gt 0 ]]; do",
+            "  case \"$1\" in",
+            "    --config) CONFIG=\"$2\"; shift 2 ;;",
+            "    --host) HOST=\"$2\"; shift 2 ;;",
+            "    --port) PORT=\"$2\"; shift 2 ;;",
+            "    *) shift ;;",
+            "  esac",
+            "done",
+            "cd \"$DIR\"",
+            "exec \"$DIR/.venv/bin/python\" -m serve.server --engine maya --config \"$CONFIG\" --host \"$HOST\" --port \"$PORT\"",
+            "EOF",
+            f"chmod +x {shlex.quote(f'{target_dir}/run-maya.sh')}",
+        ])
     elif engine.id == "strata":
         build_block = "\n".join([
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
@@ -522,6 +562,7 @@ def model_prepare_script(
         dest_gguf = f"{models_dir}/{target.variant.file or target.entry_name + '.gguf'}"
         lines += [
             f"{py} - <<'PY'",
+            "import os",
             "from pathlib import Path",
             "from huggingface_hub import HfApi, hf_hub_download",
             "from llms.manager import resolve_source",
@@ -529,16 +570,39 @@ def model_prepare_script(
             f"files = api.list_repo_files({target.variant.repo!r}, revision={target.variant.revision or 'main'!r})",
             f"plan = resolve_source({target.variant.repo!r}, files, quant={quant_filter!r}, file={target.variant.file!r}, no_mmproj=True)",
             "first = None",
+            "downloaded = []",
             "for name in plan['files']:",
-            f"    local = hf_hub_download({target.variant.repo!r}, filename=name, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r})",
+            f"    print(f'[pull] downloading {{name}}', flush=True)",
+            f"    local = Path(hf_hub_download({target.variant.repo!r}, filename=name, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r}))",
+            "    downloaded.append(local)",
             "    if name == plan['model_file']:",
-            "        first = Path(local)",
+            "        first = local",
+            f"models_root = Path({models_dir!r})",
+            "for local in downloaded:",
+            "    flat = models_root / local.name",
+            "    if local.resolve() != flat.resolve():",
+            "        if flat.exists() or flat.is_symlink(): flat.unlink()",
+            "        flat.symlink_to(local)",
+            "if first:",
+            "    (models_root / '.first_shard').write_text(str(models_root / first.name), encoding='utf-8')",
             f"link = Path({dest_gguf!r})",
             "if first and first.resolve() != link.resolve():",
             "    if link.exists() or link.is_symlink(): link.unlink()",
             "    link.symlink_to(first)",
             "PY",
         ]
+        if target.engine.id == "maya":
+            pack_dir = f"{models_dir}/pack"
+            maya_dir = f"{remote_root}/engines/maya"
+            lines += [
+                f"if [[ ! -f {shlex.quote(f'{pack_dir}/native_experts.txt')} || ! -f {shlex.quote(f'{pack_dir}/index.txt')} ]]; then",
+                f"    FIRST_SHARD=$(cat {shlex.quote(f'{models_dir}/.first_shard')})",
+                "    echo \"[maya] indexing GGUF shards in place -> " + pack_dir + "\"",
+                f"    MAYA_GGUF_PY={shlex.quote(f'{maya_dir}/third_party/llama.cpp/gguf-py')} "
+                f"{shlex.quote(f'{maya_dir}/.venv/bin/python')} {shlex.quote(f'{maya_dir}/tools/iq_pack.py')} "
+                f"--gguf \"$FIRST_SHARD\" --out {shlex.quote(pack_dir)} --compat-bf16",
+                "fi",
+            ]
         if target.needs_basalt_convert:
             basalt_out = f"{models_dir}/{target.entry_name}.basalt"
             lines += [

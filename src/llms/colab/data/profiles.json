@@ -54,6 +54,20 @@
       "check_endpoint": "/health",
       "notes": "Blackwell sm_120 MoE engine; prebuilt releases require glibc 2.38+ (Ubuntu 24.04). Note: glm5next is single-slot only."
     },
+    "maya": {
+      "id": "maya",
+      "aliases": ["project-maya", "maya-cuda"],
+      "kind": "custom",
+      "formats": ["gguf"],
+      "artifact_key": "maya-cuda-sm120",
+      "repo": "https://github.com/mw00/project-maya",
+      "default_ref": "main",
+      "min_glibc": "2.35",
+      "server_relpath": "engines/maya/run-maya.sh",
+      "engine_args": [],
+      "check_endpoint": "/health",
+      "notes": "Project Maya CUDA sm_120 MoE engine for GLM-5.3-Flash / Hydra-1-Flash GGUFs; auto-tunes exclusive VRAM+RAM expert placement (--glm-ram-resident) with --kv-streaming and --parallel 1-8."
+    },
     "strata": {
       "id": "strata",
       "aliases": ["strata-cuda"],
@@ -84,6 +98,71 @@
     }
   },
   "models": {
+    "hydra-1-flash": {
+      "id": "hydra-1-flash",
+      "aliases": ["hydra", "hydra-1", "hydra1-flash"],
+      "display": "Perplexity Hydra 1 Flash (321B-A18B)",
+      "family": "glm5next",
+      "arch": "glm5_next",
+      "basalt_model_id": "glm5next",
+      "trained_ctx": 1048576,
+      "default_ctx": 262144,
+      "output_tokens": 32768,
+      "n_routed_experts": 288,
+      "kv_kib_per_token_q8": 12.03,
+      "reasoning": {
+        "effort": ["low", "high", "max"],
+        "field": "reasoning_effort",
+        "default": "max"
+      },
+      "default_quant": "gguf:q4-k-xl",
+      "variants": {
+        "gguf:q4-k-xl": {
+          "format": "gguf",
+          "quant": "Q4_K_XL",
+          "repo": "Xylolabs/hydra-1-flash-GGUF",
+          "revision": "main",
+          "engines": ["maya", "llama.cpp"],
+          "disk_gib": 182.2,
+          "non_expert_gib": 12.0,
+          "min_vram_gib": 24.0,
+          "total_mem_gib": 192.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--no-mmap", "--n-cpu-moe 28", "--cache-type-k q8_0", "--cache-type-v q8_0", "--temp 1.0", "--top-p 0.95", "--min-p 0.0"]
+          },
+          "notes": "Xylolabs imatrix Q4_K_XL GGUF (182.2 GiB, Mean KL 0.109); fits 100% in Colab G4 VRAM+RAM via Project Maya (--glm-ram-resident) with zero disk reads during inference."
+        },
+        "gguf:iq4-xs": {
+          "format": "gguf",
+          "quant": "IQ4_XS",
+          "repo": "Xylolabs/hydra-1-flash-GGUF",
+          "revision": "main",
+          "engines": ["maya", "llama.cpp"],
+          "disk_gib": 143.1,
+          "non_expert_gib": 12.0,
+          "min_vram_gib": 24.0,
+          "total_mem_gib": 153.0,
+          "extra_args_by_engine": {
+            "llama.cpp": ["--no-mmap", "--n-cpu-moe 22", "--cache-type-k q8_0", "--cache-type-v q8_0", "--temp 1.0", "--top-p 0.95", "--min-p 0.0"]
+          },
+          "notes": "Xylolabs imatrix IQ4_XS GGUF (143.1 GiB, Mean KL 0.186); extra VRAM/RAM headroom for long-context multi-peer sessions."
+        },
+        "basalt:nvfp4": {
+          "format": "basalt",
+          "quant": "NVFP4",
+          "repo": "Xylolabs/hydra-1-flash-Basalt",
+          "revision": "main",
+          "file": "Hydra-1-Flash-NVFP4.basalt",
+          "engines": ["basalt"],
+          "disk_gib": 173.6,
+          "non_expert_gib": 11.6,
+          "min_vram_gib": 32.0,
+          "total_mem_gib": 184.0,
+          "has_mtp": true,
+          "notes": "Prebuilt Xylolabs single-file Basalt v8 NVFP4 pack (173.6 GiB, Mean KL 0.133) with bundled layer-45 MTP and BF16 vision; single-slot only."
+        }
+      }
+    },
     "glm-5.3-flash": {
       "id": "glm-5.3-flash",
       "aliases": ["glm", "glm53", "glm-5.3"],

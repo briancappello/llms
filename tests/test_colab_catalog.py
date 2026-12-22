@@ -28,8 +28,9 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.catalog = load_catalog()
 
     def test_initial_targets_and_engines_present(self):
-        for engine_id in ("exllamav3", "llama.cpp", "basalt", "strata", "mock"):
+        for engine_id in ("exllamav3", "llama.cpp", "basalt", "maya", "strata", "mock"):
             self.assertEqual(self.catalog.resolve_engine(engine_id).id, engine_id)
+        self.assertEqual(self.catalog.resolve_model("hydra").id, "hydra-1-flash")
         self.assertEqual(self.catalog.resolve_model("glm").id, "glm-5.3-flash")
         self.assertEqual(self.catalog.resolve_model("nemochonk").id, "nemochonk-flash")
         self.assertEqual(self.catalog.resolve_model("ds4.1").id, "deepseek-v4.1-flash-1214")
@@ -172,6 +173,29 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
             plan = plan_provision(cat, [Selection(model="my-custom-moe")])
             self.assertTrue(plan.ok)
             self.assertEqual(plan.targets[0].engine.id, "llama.cpp")
+
+    def test_hydra_q4_k_xl_on_maya_fits_g4_ram_resident_with_parallel_peers(self):
+        plan = plan_provision(
+            self.catalog,
+            [Selection(model="hydra", engine="maya", quant="gguf:q4-k-xl", ctx=262144, parallel=4)],
+        )
+        self.assertTrue(plan.ok)
+        target = plan.targets[0]
+        self.assertEqual(target.variant.repo, "Xylolabs/hydra-1-flash-GGUF")
+        self.assertEqual(target.variant.quant, "Q4_K_XL")
+        self.assertEqual(target.parallel, 4)
+        configs = render_engine_run_configs(plan)
+        maya_cfg = json.loads(configs["/content/colab-llms/config/maya/hydra-1-flash.json"])
+        self.assertEqual(maya_cfg["exe"], "/content/colab-llms/engines/maya/build/maya")
+        self.assertEqual(maya_cfg["model_name"], "hydra-1-flash")
+        self.assertEqual(maya_cfg["reasoning_effort"], "max")
+        self.assertFalse(maya_cfg["web_ui"])
+        self.assertIn("--glm-ram-resident", maya_cfg["args"])
+        self.assertIn("--kv-streaming", maya_cfg["args"])
+        self.assertIn("--parallel", maya_cfg["args"])
+        self.assertIn("4", maya_cfg["args"])
+        swap = yaml.safe_load(plan.rendered_swap_yaml)
+        self.assertIn("run-maya.sh", swap["models"]["hydra-1-flash"]["cmd"])
 
     def test_cpu_only_host_sets_gpu_memory_mib_none(self):
         cpu_hw = HardwareSpec(
