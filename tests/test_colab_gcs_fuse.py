@@ -18,6 +18,8 @@ class TestStreamFuse(unittest.TestCase):
         self.assertIn("os.pwrite", src)
         self.assertIn("os.pread", src)
         self.assertIn("_idle_reaper_loop", src)
+        self.assertIn("_effective_shm_budget_locked", src)
+        self.assertIn("_mem_available_bytes", src)
         self.assertIn("cache_dir=str(stage / \".hub-cache\")", src)
 
     def test_hf_direct_to_ram_stream_needs_no_gcs(self):

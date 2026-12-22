@@ -85,6 +85,11 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         swap = yaml.safe_load(plan_1m.rendered_swap_yaml)
         self.assertIn("glm-5.3-flash", swap["models"])
         self.assertIn("run-tabby.sh", swap["models"]["glm-5.3-flash"]["cmd"])
+        # healthCheckTimeout is derived from model size / min healthy rate, not a one-size-fits-all constant.
+        smoke_plan = plan_provision(self.catalog, [Selection(model="tiny-smoke", engine="mock")])
+        smoke_swap = yaml.safe_load(smoke_plan.rendered_swap_yaml)
+        self.assertLess(smoke_swap["healthCheckTimeout"], swap["healthCheckTimeout"])
+        self.assertLessEqual(smoke_swap["healthCheckTimeout"], 180)
 
     def test_nemochonk_35bpw_4x1m_and_4x768k_fits_g4_with_moe_streaming(self):
         plan = plan_provision(self.catalog, [Selection(model="nemochonk", engine="exllamav3", ctx=786432, parallel=4)])

@@ -358,9 +358,20 @@ def _model_artifact_path(remote_root: str, entry_name: str, engine: EngineSpec, 
     return f"{models_dir}/{filename}"
 
 
-def _build_header_yaml(hardware: HardwareSpec) -> str:
+def _compute_health_check_timeout(
+    targets: list[ResolvedTarget] | tuple[ResolvedTarget, ...],
+    *,
+    min_healthy_mib_s: float = 180.0,
+    base_overhead_s: int = 120,
+) -> int:
+    """Derive llama-swap healthCheckTimeout as a circuit breaker from model size / minimum healthy load rate."""
+    max_disk_gib = max((t.variant.disk_gib for t in targets), default=0.0)
+    return max(base_overhead_s, int(base_overhead_s + (max_disk_gib * 1024.0) / min_healthy_mib_s))
+
+
+def _build_header_yaml(hardware: HardwareSpec, targets: list[ResolvedTarget] | tuple[ResolvedTarget, ...] = ()) -> str:
     header = {
-        "healthCheckTimeout": 1800,
+        "healthCheckTimeout": _compute_health_check_timeout(targets),
         "logLevel": "info",
         "startPort": 10001,
         "globalTTL": 0,
@@ -602,7 +613,7 @@ def plan_provision(
         target.entry_name: _registry_entry(remote_root, target, is_default=(idx == 0))
         for idx, target in enumerate(resolved_targets)
     }
-    header_yaml = _build_header_yaml(hardware)
+    header_yaml = _build_header_yaml(hardware, resolved_targets)
 
     settings_obj = Settings(config_dir=Path(config_dir), **settings_dict)
     rendered_swap_yaml = render_config(registry_dict, header_yaml, settings_obj)

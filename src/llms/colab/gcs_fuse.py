@@ -20,12 +20,13 @@ from pathlib import Path
 import shlex
 
 DEFAULT_SHM_CACHE_DIR = "/dev/shm/llms-stream-fuse"
-DEFAULT_SHM_BUDGET_GIB = 14.5
+DEFAULT_SHM_BUDGET_GIB = 24.0
+DEFAULT_MIN_FREE_RAM_GIB = 8.0
 DEFAULT_HEADER_PREFETCH_BYTES = 16 * 1024 * 1024
 DEFAULT_SMALL_FILE_BYTES = 32 * 1024 * 1024
 DEFAULT_PREFETCH_AHEAD = 1
 DEFAULT_RANGE_WORKERS = 16
-DEFAULT_IDLE_EVICT_SECONDS = 45.0
+DEFAULT_IDLE_EVICT_SECONDS = 60.0
 
 
 def build_stream_fuse_daemon_script() -> str:
@@ -68,11 +69,12 @@ class RollingStreamFS(Operations):
         quota_project: str = "",
         shm_dir: Path,
         shm_budget_bytes: int,
+        min_free_ram_bytes: int = int(8.0 * 1024**3),
         header_bytes: int,
         small_file_bytes: int,
         prefetch_ahead: int,
         range_workers: int,
-        idle_evict_seconds: float = 45.0,
+        idle_evict_seconds: float = 60.0,
         overrides: dict[str, str] | None = None,
         symlinks: dict[str, str] | None = None,
     ):
@@ -89,6 +91,7 @@ class RollingStreamFS(Operations):
         self.shm_dir = shm_dir
         self.shm_dir.mkdir(parents=True, exist_ok=True)
         self.shm_budget_bytes = max(4 * 1024**3, shm_budget_bytes)
+        self.min_free_ram_bytes = max(2 * 1024**3, min_free_ram_bytes)
         self.header_bytes = header_bytes
         self.small_file_bytes = small_file_bytes
         self.prefetch_ahead = max(0, prefetch_ahead)
@@ -109,6 +112,8 @@ class RollingStreamFS(Operations):
         self._headers: dict[str, bytes] = {}
         self._cached_shards: OrderedDict[str, dict] = OrderedDict()
         self._cached_bytes = 0
+        self._download_counts: dict[str, int] = {}
+        self._last_fs_read = time.monotonic()
         self._prefetch_pool = ThreadPoolExecutor(max_workers=max(1, self.prefetch_ahead + 1))
 
         self._load_manifest()
@@ -269,8 +274,28 @@ class RollingStreamFS(Operations):
         self._close_entry_if_idle_locked(entry)
         print(f"[stream-fuse] evicted ({reason}) {victim} ({sz / 1024**3:.2f} GiB) from /dev/shm", flush=True)
 
+    @staticmethod
+    def _mem_available_bytes() -> int | None:
+        try:
+            with open("/proc/meminfo", encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("MemAvailable:"):
+                        return int(line.split()[1]) * 1024
+        except OSError:
+            pass
+        return None
+
+    def _effective_shm_budget_locked(self) -> int:
+        """Dynamically cap /dev/shm usage so MemAvailable stays above min_free_ram_bytes."""
+        avail = self._mem_available_bytes()
+        if avail is None:
+            return self.shm_budget_bytes
+        # Headroom = currently cached shm bytes + (MemAvailable - min_free_ram_bytes)
+        dynamic_cap = max(0, self._cached_bytes + avail - self.min_free_ram_bytes)
+        return min(self.shm_budget_bytes, dynamic_cap)
+
     def _evict_if_needed_locked(self, incoming_bytes: int, protect: set[str]) -> None:
-        while self._cached_shards and (self._cached_bytes + incoming_bytes > self.shm_budget_bytes):
+        while self._cached_shards and (self._cached_bytes + incoming_bytes > self._effective_shm_budget_locked()):
             victim = next(
                 (k for k, e in self._cached_shards.items() if k not in protect and e["was_read"] and e["readers"] == 0),
                 None,
@@ -291,9 +316,12 @@ class RollingStreamFS(Operations):
             time.sleep(min(15.0, max(5.0, self.idle_evict_seconds / 3.0)))
             now = time.monotonic()
             with self._lock:
+                # Only idle-evict after the entire mount has been quiet (post-load), never mid-load.
+                if (now - self._last_fs_read) < self.idle_evict_seconds:
+                    continue
                 stale = [
                     vp for vp, ent in self._cached_shards.items()
-                    if ent["readers"] == 0 and ent["was_read"] and (now - ent["last_access"]) >= self.idle_evict_seconds
+                    if ent["readers"] == 0 and (now - ent["last_access"]) >= self.idle_evict_seconds
                 ]
                 for vp in stale:
                     self._evict_entry_locked(vp, reason="idle")
@@ -376,6 +404,12 @@ class RollingStreamFS(Operations):
         dst = self.shm_dir / safe_name
 
         with self._lock:
+            self._download_counts[vpath] = self._download_counts.get(vpath, 0) + 1
+            if self._download_counts[vpath] > 1:
+                print(
+                    f"[stream-fuse] WARNING: re-downloading {vpath} (attempt #{self._download_counts[vpath]}); check shm/RAM headroom",
+                    flush=True,
+                )
             self._evict_if_needed_locked(size, protect={vpath})
 
         t0 = time.monotonic()
@@ -533,6 +567,7 @@ class RollingStreamFS(Operations):
         size = meta["size"]
         if offset >= size:
             return b""
+        self._last_fs_read = time.monotonic()
         end = min(size, offset + length)
         hdr = self._headers.get(path)
         if hdr is not None and end <= len(hdr):
@@ -556,12 +591,13 @@ def main():
     ap.add_argument("--prefix", default="")
     ap.add_argument("--mountpoint", required=True)
     ap.add_argument("--shm-dir", default="/dev/shm/llms-stream-fuse")
-    ap.add_argument("--shm-budget-gib", type=float, default=14.5)
+    ap.add_argument("--shm-budget-gib", type=float, default=24.0)
+    ap.add_argument("--min-free-ram-gib", type=float, default=8.0)
     ap.add_argument("--header-mib", type=int, default=16)
     ap.add_argument("--small-file-mib", type=int, default=32)
     ap.add_argument("--prefetch-ahead", type=int, default=1)
     ap.add_argument("--range-workers", type=int, default=16)
-    ap.add_argument("--idle-evict-seconds", type=float, default=45.0)
+    ap.add_argument("--idle-evict-seconds", type=float, default=60.0)
     ap.add_argument("--override", action="append", default=[], help="relpath=url override served from RAM")
     ap.add_argument("--symlink", action="append", default=[], help="relpath=local_target symlink for native disk passthrough")
     args = ap.parse_args()
@@ -587,6 +623,7 @@ def main():
         quota_project=os.environ.get("GCS_QUOTA_PROJECT", ""),
         shm_dir=Path(args.shm_dir),
         shm_budget_bytes=int(args.shm_budget_gib * 1024**3),
+        min_free_ram_bytes=int(args.min_free_ram_gib * 1024**3),
         header_bytes=args.header_mib * 1024**2,
         small_file_bytes=args.small_file_mib * 1024**2,
         prefetch_ahead=args.prefetch_ahead,
@@ -648,7 +685,9 @@ def remote_stream_fuse_mount_script(
 
     return "\n".join([
         f"mkdir -p {shlex.quote(f'{remote_root}/bin')} {shlex.quote(f'{remote_root}/logs')} {shlex.quote(mountpoint)}",
+        f"pkill -f {shlex.quote(f'stream-fuse-mount.py.*--mountpoint {mountpoint}')} 2>/dev/null || true",
         f"fusermount -uz {shlex.quote(mountpoint)} 2>/dev/null || umount -l {shlex.quote(mountpoint)} 2>/dev/null || true",
+        "sleep 0.2",
         f"rm -rf {shlex.quote(shm_dir)}",
         "if ! ldconfig -p 2>/dev/null | grep -q 'libfuse\\.so\\.2'; then",
         "    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libfuse2t64 fuse 2>/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libfuse2 fuse >/dev/null",
