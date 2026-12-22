@@ -148,6 +148,12 @@ offload (`sparse_kv_sysmem_layers=999`), 23 physical CPU MoE threads, and direct
 - **MTP concurrency gating (`draft_max_rows=12`):** Allows MTP drafting to stay active across 4 concurrent agentic sessions (`4 × (1 + 2–3)` rows) instead of shutting off at `C≥2`.
 - **DeepSeek-V4.1-Flash Engram disk wall on Colab G4:** DeepSeek-V4.1-Flash's 189.1 GiB external FP8 Engram table requires high random-4KB read IOPS (`pread` per token on cold prompts). Colab's `/content` network-backed overlay disk tops out at ~1,700 random-4KB IOPS (~7 MiB/s), throttling cold prefill to `~73–85 t/s` despite fast warm decode (`67–73 t/s`). DeepSeek-V4.1-Flash requires local NVMe SSDs (100K+ IOPS) or ≥384 GiB host RAM for practical long-context prefill and is therefore not recommended on Colab G4.
 
+## Audio-Video Generation (`Pika-H3-Flex` & `Minimax-h3 Singularity V3`)
+
+For independent VRAM-resident MiniMax-H3 audio-video serving, prompt submission,
+and generated video/audio asset downloads on Colab G4, see
+[`docs/colab-video.md`](colab-video.md) and `bin/colab-video`.
+
 ## Local Container E2E Verification
 
 ```bash
