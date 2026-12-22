@@ -324,20 +324,34 @@ def engine_install_script(
             f"    if [[ ! -d {shlex.quote(f'{target_dir}/.git')} ]]; then",
             f"        git clone --depth 1 {shlex.quote(engine.repo)} {shlex.quote(target_dir)}",
             "    fi",
+            f"    if [[ ! -d {shlex.quote(f'{target_dir}/.venv')} ]]; then",
+            f"        uv venv --python 3.12 {shlex.quote(f'{target_dir}/.venv')}",
+            "    fi",
+            f"    uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} "
+            "numpy jinja2 regex pyyaml tqdm requests pillow psutil 'jsonschema>=4.18,<5' cmake ninja",
+            f"    export PATH={shlex.quote(f'{target_dir}/.venv/bin')}:/usr/local/cuda/bin:\"$PATH\"",
             f"    LLAMA_DIR={shlex.quote(f'{target_dir}/third_party/llama.cpp')}",
             "    if [[ ! -f \"$LLAMA_DIR/ggml/CMakeLists.txt\" ]]; then",
             "        mkdir -p \"$LLAMA_DIR\"",
             f"        curl -fsSL https://github.com/ggml-org/llama.cpp/archive/{llama_commit}.tar.gz | tar -xz --strip-components=1 -C \"$LLAMA_DIR\"",
             "    fi",
-            f"    cmake -S {shlex.quote(target_dir)} -B {shlex.quote(f'{target_dir}/build')} -G Ninja -DCMAKE_BUILD_TYPE=Release "
-            f"-DMAYA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={shlex.quote(cc)} "
-            "-DMAYA_NATIVE_EXPERTS=ON -DMAYA_BUILD_TESTS=OFF -DMAYA_GGML_DIR=\"$LLAMA_DIR\"",
-            f"    cmake --build {shlex.quote(f'{target_dir}/build')} --target maya -j\"$(nproc)\"",
-            f"    if [[ ! -d {shlex.quote(f'{target_dir}/.venv')} ]]; then",
-            f"        uv venv --python 3.12 {shlex.quote(f'{target_dir}/.venv')}",
-            f"        uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} "
-            "numpy jinja2 regex pyyaml tqdm requests pillow psutil 'jsonschema>=4.18,<5'",
+            "    NVCC_BIN=$(command -v nvcc || echo /usr/local/cuda/bin/nvcc)",
+            "    CUDA_ROOT=$(dirname \"$(dirname \"$NVCC_BIN\")\")",
+            "    if [[ ! -f \"$CUDA_ROOT/include/cuda_profiler_api.h\" || ! -f \"$CUDA_ROOT/include/nvtx3/nvToolsExt.h\" ]]; then",
+            f"        HDR_DIR={shlex.quote(f'{target_dir}/.cuda-headers')}",
+            "        mkdir -p \"$HDR_DIR\"",
+            f"        uv pip install --python {shlex.quote(f'{target_dir}/.venv/bin/python')} --target \"$HDR_DIR\" nvidia-cuda-profiler-api nvidia-nvtx >/dev/null 2>&1 || true",
+            "        for inc in \"$HDR_DIR\"/nvidia/*/include; do",
+            "            if [[ -d \"$inc\" ]]; then export CPATH=\"$inc${CPATH:+:$CPATH}\"; fi",
+            "        done",
             "    fi",
+            f"    {shlex.quote(f'{target_dir}/.venv/bin/cmake')} -S {shlex.quote(target_dir)} -B {shlex.quote(f'{target_dir}/build')} "
+            f"-G Ninja -DCMAKE_MAKE_PROGRAM={shlex.quote(f'{target_dir}/.venv/bin/ninja')} "
+            "-DCMAKE_BUILD_TYPE=Release -DMAYA_ENABLE_CUDA=ON "
+            f"-DCMAKE_CUDA_ARCHITECTURES={shlex.quote(cc)} "
+            "-DCMAKE_CUDA_COMPILER=\"$NVCC_BIN\" -DCUDAToolkit_ROOT=\"$CUDA_ROOT\" "
+            "-DMAYA_NATIVE_EXPERTS=ON -DMAYA_BUILD_TESTS=OFF -DMAYA_GGML_DIR=\"$LLAMA_DIR\"",
+            f"    {shlex.quote(f'{target_dir}/.venv/bin/cmake')} --build {shlex.quote(f'{target_dir}/build')} --target maya -j\"$(nproc)\"",
             "fi",
             f"cat <<'EOF' > {shlex.quote(f'{target_dir}/run-maya.sh')}",
             "#!/usr/bin/env bash",
