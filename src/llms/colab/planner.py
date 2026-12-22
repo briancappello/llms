@@ -217,21 +217,24 @@ def parse_target_spec(spec: str) -> Selection:
     return Selection(model=model, engine=engine or None, quant=quant or None)
 
 
+SPARSE_KV_FAMILIES = frozenset({"glm5next", "mistral5", "deepseek41"})
+
+
 def auto_cpu_moe_split(
     profile: ModelProfile,
     variant: QuantVariant,
     hardware: HardwareSpec,
     *,
     estimated_kv_gib: float,
-    reserve_vram_gib: float = 7.5,
+    sparse_kv_sysmem_layers: int = 0,
+    reserve_vram_gib: float = 8.5,
 ) -> int | None:
     """Compute a safe per-layer cpu_moe_split_experts that guarantees VRAM fit with KV + promote headroom."""
     n_experts = profile.n_routed_experts
     if n_experts <= 0 or variant.format != "exl3" or hardware.vram_gib <= 0:
         return variant.cpu_moe_split_experts
 
-    # Dense layers + embeddings + lm_head + MTP + norms typically consume ~10-14% of checkpoint size (min 10 GiB).
-    dense_gib = max(10.0, variant.disk_gib * 0.08)
+    dense_gib = max(8.5, variant.disk_gib * 0.06)
     moe_total_gib = max(1.0, variant.disk_gib - dense_gib)
     promote_slots = 0
     raw_promote = (variant.env or {}).get("EXL3_MOE_CPU_PROMOTE", "0")
@@ -240,16 +243,14 @@ def auto_cpu_moe_split(
     except ValueError:
         promote_slots = 0
 
-    avail_moe_vram_gib = hardware.vram_gib - dense_gib - estimated_kv_gib - reserve_vram_gib
+    # When sparse KV layers are offloaded to pinned host RAM, only the compact indexer planes (~6% of KV) remain in VRAM.
+    effective_kv_vram_gib = estimated_kv_gib * 0.07 if sparse_kv_sysmem_layers > 0 else estimated_kv_gib
+    avail_moe_vram_gib = hardware.vram_gib - dense_gib - effective_kv_vram_gib - reserve_vram_gib
     if avail_moe_vram_gib <= 0:
         return n_experts
     max_vram_slots = int((avail_moe_vram_gib / moe_total_gib) * n_experts)
     base_vram_experts = max(0, min(n_experts, max_vram_slots - promote_slots))
-    computed_split = n_experts - base_vram_experts
-    # Never go below a safe floor when catalog specifies a known split, unless VRAM is dramatically larger.
-    if variant.cpu_moe_split_experts is not None and hardware.vram_gib <= 100.0:
-        return max(computed_split, variant.cpu_moe_split_experts)
-    return computed_split
+    return n_experts - base_vram_experts
 
 
 def evaluate_fit(
@@ -390,6 +391,7 @@ def _engine_settings_entry(remote_root: str, engine: EngineSpec, extra_env: dict
         env["CUDA_VISIBLE_DEVICES"] = "0"
     if engine.id == "exllamav3":
         env["EXL3_MOE_ARENA_HUGEPAGE"] = "0"
+        env["EXL3_MOE_CPU_PROMOTE_BUDGET"] = "16"
     env.update(extra_env)
     if env:
         spec["env"] = env
@@ -516,6 +518,9 @@ def plan_provision(
             kv_mode=sel.kv_mode,
             keep_gguf_after_convert=sel.keep_gguf_after_convert,
         )
+        sparse_kv_layers = sel.sparse_kv_sysmem_layers
+        if sparse_kv_layers == 0 and engine.id == "exllamav3" and profile.family in SPARSE_KV_FAMILIES and variant.disk_gib > hardware.vram_gib:
+            sparse_kv_layers = 999
         cpu_split = (
             sel.cpu_moe_split_experts
             if sel.cpu_moe_split_experts is not None
@@ -524,6 +529,7 @@ def plan_provision(
                 variant,
                 hardware,
                 estimated_kv_gib=fit.estimated_kv_gib,
+                sparse_kv_sysmem_layers=sparse_kv_layers,
             )
         )
         total_disk_gib += fit.required_disk_gib
@@ -532,6 +538,8 @@ def plan_provision(
 
         engines_used[engine.id] = engine
         engine_envs.setdefault(engine.id, {}).update(variant.env)
+        if sparse_kv_layers > 0 and engine.id == "exllamav3":
+            engine_envs[engine.id]["EXL3_SPARSE_KV_SYSMEM_LAYERS"] = str(sparse_kv_layers)
         resolved_targets.append(
             ResolvedTarget(
                 entry_name=entry_name,
@@ -542,7 +550,7 @@ def plan_provision(
                 parallel=parallel,
                 kv_mode=sel.kv_mode,
                 cpu_moe_split_experts=cpu_split,
-                sparse_kv_sysmem_layers=sel.sparse_kv_sysmem_layers,
+                sparse_kv_sysmem_layers=sparse_kv_layers,
                 sysmem_kv_cache_mib=sel.sysmem_kv_cache_mib,
                 sysmem_recurrent_cache_mib=sel.sysmem_recurrent_cache_mib,
                 enable_mtp=sel.enable_mtp,
@@ -621,9 +629,9 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
         "max_batch_size": target.parallel,
         "gpu_split_auto": True,
         "autosplit_reserve": [2048],
-        "chunk_size": 2048,
-        "shared_chunk_size": 1024,
-        "prefill_cooldown": 1,
+        "chunk_size": 4096,
+        "shared_chunk_size": 4096,
+        "prefill_cooldown": 0,
         "output_chunking": True,
         "recurrent_checkpoint_interval": 16384,
         "reasoning": True,
@@ -643,9 +651,9 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
     }
     if use_mtp:
         draft_cfg.update({
-            "draft_num_tokens": 4,
+            "draft_num_tokens": 5,
             "dynamic_draft": True,
-            "draft_confidence": 0.4,
+            "draft_confidence": 0.3,
             "draft_max_rows": max(4, target.parallel * 3),
         })
 

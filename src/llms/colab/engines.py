@@ -347,6 +347,13 @@ def engine_install_script(
     return "\n".join(p for p in parts if p)
 
 
+KNOWN_TOKENIZER_OVERRIDES: dict[str, dict[str, str]] = {
+    "benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw": {
+        "tokenizer.json": "https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw/resolve/main/tokenizer.json",
+    },
+}
+
+
 def model_prepare_script(
     target: ResolvedTarget,
     *,
@@ -363,6 +370,7 @@ def model_prepare_script(
             f"printf '{{\"model\": \"%s\"}}\\n' {shlex.quote(target.entry_name)} > {shlex.quote(f'{models_dir}/mock.json')}",
         ])
 
+    overrides = KNOWN_TOKENIZER_OVERRIDES.get(target.variant.repo or "")
     if gcs_stream and target.variant.format == "exl3" and target.variant.repo:
         if gcs_bucket:
             return remote_stream_fuse_mount_script(
@@ -371,6 +379,7 @@ def model_prepare_script(
                 prefix=model_gcs_prefix(target.variant.repo),
                 mountpoint=models_dir,
                 remote_root=remote_root,
+                overrides=overrides,
             )
         return remote_stream_fuse_mount_script(
             source="hf",
@@ -378,6 +387,7 @@ def model_prepare_script(
             revision=target.variant.revision or "main",
             mountpoint=models_dir,
             remote_root=remote_root,
+            overrides=overrides,
         )
 
     repo = shlex.quote(target.variant.repo)
