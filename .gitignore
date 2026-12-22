@@ -26,3 +26,6 @@ llama.log
 
 # Downloaded video/audio generation assets
 outputs/
+
+# Machine-local environment overrides (e.g. LLMS_GCP_QUOTA_PROJECT)
+.env

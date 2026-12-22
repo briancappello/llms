@@ -40,6 +40,19 @@ die() { echo "error: $*" >&2; exit 1; }
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
+if [[ -f "$REPO_DIR/.env" ]]; then
+    while IFS='=' read -r _k _v || [[ -n "$_k" ]]; do
+        [[ -n "$_k" && "$_k" != \#* ]] || continue
+        _k="${_k#export }"
+        _k="${_k//[[:space:]]/}"
+        _v="${_v#\"}"; _v="${_v%\"}"
+        _v="${_v#\'}"; _v="${_v%\'}"
+        if [[ -z "${!_k:-}" ]]; then
+            export "$_k=$_v"
+        fi
+    done < "$REPO_DIR/.env"
+fi
+
 ARTIFACT_KEY="colab-blackwell-cu13"
 ENGINES="exllamav3,maya,llama.cpp,basalt"
 BUILD_TARGET="colab-g4"
