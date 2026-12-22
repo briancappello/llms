@@ -23,7 +23,7 @@ DEFAULT_SHM_CACHE_DIR = "/dev/shm/llms-stream-fuse"
 DEFAULT_SHM_BUDGET_GIB = 22.0
 DEFAULT_HEADER_PREFETCH_BYTES = 16 * 1024 * 1024
 DEFAULT_SMALL_FILE_BYTES = 32 * 1024 * 1024
-DEFAULT_PREFETCH_AHEAD = 2
+DEFAULT_PREFETCH_AHEAD = 1
 DEFAULT_RANGE_WORKERS = 16
 DEFAULT_IDLE_EVICT_SECONDS = 45.0
 
@@ -321,6 +321,9 @@ class RollingStreamFS(Operations):
                 return False
             downloaded.replace(dst)
             return True
+        except Exception as exc:
+            print(f"[stream-fuse] hf-xet failed for {meta['rel']} ({exc}), falling back to range-curl", flush=True)
+            return False
         finally:
             shutil.rmtree(stage, ignore_errors=True)
 
@@ -556,7 +559,7 @@ def main():
     ap.add_argument("--shm-budget-gib", type=float, default=22.0)
     ap.add_argument("--header-mib", type=int, default=16)
     ap.add_argument("--small-file-mib", type=int, default=32)
-    ap.add_argument("--prefetch-ahead", type=int, default=2)
+    ap.add_argument("--prefetch-ahead", type=int, default=1)
     ap.add_argument("--range-workers", type=int, default=16)
     ap.add_argument("--idle-evict-seconds", type=float, default=45.0)
     ap.add_argument("--override", action="append", default=[], help="relpath=url override served from RAM")
