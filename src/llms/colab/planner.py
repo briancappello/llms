@@ -360,7 +360,7 @@ def _model_artifact_path(remote_root: str, entry_name: str, engine: EngineSpec, 
 
 def _build_header_yaml(hardware: HardwareSpec) -> str:
     header = {
-        "healthCheckTimeout": 1200,
+        "healthCheckTimeout": 1800,
         "logLevel": "info",
         "startPort": 10001,
         "globalTTL": 0,
