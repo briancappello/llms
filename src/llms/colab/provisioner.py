@@ -13,6 +13,12 @@ import time
 from ..errors import ManagerError
 from .catalog import Catalog, HardwareSpec
 from .engines import artifact_filename, engine_install_script, model_prepare_script
+from .gcs import (
+    DEFAULT_GCS_BUCKET,
+    find_artifact_object,
+    model_gcs_prefix,
+    remote_gcs_push_script,
+)
 from .gdrive import DEFAULT_CACHE_FOLDER, find_cached_file, get_access_token
 from .planner import (
     DEFAULT_LOCAL_PORT,
@@ -52,6 +58,9 @@ class ProvisionOptions:
     gdrive_cache: bool = False
     gdrive_folder: str = DEFAULT_CACHE_FOLDER
     gdrive_quota_project: str | None = None
+    gcs_bucket: str | None = None
+    gcp_quota_project: str | None = None
+    gcs_sync_after_pull: bool = False
     no_build: bool = False
     save_artifacts: bool = False
     force: bool = False
@@ -334,30 +343,44 @@ def provision(
         t.profile.basalt_model_id for t in plan.targets if t.engine.id == "basalt" and t.profile.basalt_model_id
     )
     seen_engines = []
-    gdrive_token: str | None = None
+    google_token: str | None = None
+    quota_project = options.gcp_quota_project or options.gdrive_quota_project
     for target in plan.targets:
         if target.engine.id in seen_engines:
             continue
         seen_engines.append(target.engine.id)
+        gcs_object_name: str | None = None
         gdrive_file_id: str | None = None
-        if options.gdrive_cache and target.engine.id != "mock":
-            if gdrive_token is None:
-                gdrive_token = get_access_token()
-            candidates = list(dict.fromkeys([
-                artifact_filename(target.engine, hardware.glibc_version),
-                artifact_filename(target.engine, ""),
-            ]))
+        candidates = list(dict.fromkeys([
+            artifact_filename(target.engine, hardware.glibc_version),
+            artifact_filename(target.engine, ""),
+        ]))
+        if options.gcs_bucket and target.engine.id != "mock":
+            if google_token is None:
+                google_token = get_access_token()
+            found_gcs = find_artifact_object(
+                google_token,
+                options.gcs_bucket,
+                candidates,
+                quota_project=quota_project,
+            )
+            if found_gcs:
+                gcs_object_name = found_gcs["name"]
+                log(f"      [gcs] matched cached artifact gs://{options.gcs_bucket}/{gcs_object_name}")
+        if gcs_object_name is None and options.gdrive_cache and target.engine.id != "mock":
+            if google_token is None:
+                google_token = get_access_token()
             found = find_cached_file(
-                gdrive_token,
+                google_token,
                 candidates,
                 folder_name=options.gdrive_folder,
-                quota_project=options.gdrive_quota_project,
+                quota_project=quota_project,
             )
             if found:
                 gdrive_file_id = found["id"]
                 log(f"      [gdrive] matched cached artifact {found['name']} (id={gdrive_file_id})")
         uploaded_cache = None
-        if gdrive_file_id is None:
+        if gcs_object_name is None and gdrive_file_id is None:
             uploaded_cache = _upload_matching_local_artifact(
                 transport,
                 artifact_dir=options.artifact_dir,
@@ -375,27 +398,58 @@ def provision(
             remote_cache_dir=effective_cache,
             artifact_url=options.artifact_url,
             gdrive_file_id=gdrive_file_id,
+            gcs_bucket=options.gcs_bucket if gcs_object_name else None,
+            gcs_object_name=gcs_object_name,
             no_build=options.no_build,
             save_artifacts=options.save_artifacts,
         )
         log(f"      engine: {target.engine.id}")
-        exec_env = None
-        if gdrive_file_id and gdrive_token:
-            exec_env = {"GDRIVE_ACCESS_TOKEN": gdrive_token}
-            if options.gdrive_quota_project:
-                exec_env["GDRIVE_QUOTA_PROJECT"] = options.gdrive_quota_project
-        transport.exec(script, env=exec_env, timeout=3600, stream=True)
+        exec_env: dict[str, str] = {}
+        if gcs_object_name and google_token:
+            exec_env["GCS_ACCESS_TOKEN"] = google_token
+            if quota_project:
+                exec_env["GCS_QUOTA_PROJECT"] = quota_project
+        if gdrive_file_id and google_token:
+            exec_env["GDRIVE_ACCESS_TOKEN"] = google_token
+            if quota_project:
+                exec_env["GDRIVE_QUOTA_PROJECT"] = quota_project
+        transport.exec(script, env=exec_env or None, timeout=3600, stream=True)
 
     log("[5/6] preparing model weights and rendering llms configuration")
-    hf_env = {"HF_TOKEN": options.hf_token} if options.hf_token else None
+    model_env: dict[str, str] = {}
+    if options.hf_token:
+        model_env["HF_TOKEN"] = options.hf_token
+    if options.gcs_bucket:
+        if google_token is None:
+            google_token = get_access_token()
+        model_env["GCS_ACCESS_TOKEN"] = google_token
+        if quota_project:
+            model_env["GCS_QUOTA_PROJECT"] = quota_project
     for target in plan.targets:
         log(f"      model: {target.entry_name} ({target.variant.id} on {target.engine.id})")
         transport.exec(
-            model_prepare_script(target, remote_root=options.remote_root),
-            env=hf_env,
+            model_prepare_script(
+                target,
+                remote_root=options.remote_root,
+                gcs_bucket=options.gcs_bucket,
+            ),
+            env=model_env or None,
             timeout=7200,
             stream=True,
         )
+        if options.gcs_bucket and options.gcs_sync_after_pull and target.variant.repo and target.engine.id != "mock":
+            log(f"      [gcs] syncing {target.entry_name} back to gs://{options.gcs_bucket}/{model_gcs_prefix(target.variant.repo)}")
+            transport.exec(
+                remote_gcs_push_script(
+                    options.gcs_bucket,
+                    f"{options.remote_root}/models/{target.entry_name}",
+                    model_gcs_prefix(target.variant.repo),
+                    python_bin=f"{options.remote_root}/.venv/bin/python",
+                ),
+                env=model_env or None,
+                timeout=7200,
+                stream=True,
+            )
 
     config_root = f"{options.remote_root}/config/llms"
     transport.upload_bytes(

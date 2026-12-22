@@ -2,9 +2,11 @@
 
 from pathlib import Path
 import shlex
+import urllib.parse
 
 from ..errors import ManagerError
 from .catalog import EngineSpec, HardwareSpec
+from .gcs import GCS_JSON_API, model_gcs_prefix, remote_gcs_pull_script
 from .planner import ResolvedTarget
 
 
@@ -90,6 +92,8 @@ def _cache_restore_snippet(
     remote_cache_dir: str | None,
     artifact_url: str | None,
     gdrive_file_id: str | None = None,
+    gcs_bucket: str | None = None,
+    gcs_object_name: str | None = None,
 ) -> str:
     names = [artifact_filename(engine, glibc_version), artifact_filename(engine, "")]
     quoted_names = " ".join(shlex.quote(n) for n in dict.fromkeys(names))
@@ -101,6 +105,22 @@ def _cache_restore_snippet(
         "    CACHE_HIT=1",
         "fi",
     ]
+    if gcs_bucket and gcs_object_name:
+        enc_obj = urllib.parse.quote(gcs_object_name, safe="")
+        gcs_url = f"{GCS_JSON_API}/b/{urllib.parse.quote(gcs_bucket, safe='')}/o/{enc_obj}?alt=media"
+        lines += [
+            "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
+            f"    echo '[engine] streaming prebuilt artifact from gs://{gcs_bucket}/{gcs_object_name}'",
+            "    mkdir -p \"$TARGET_DIR\"",
+            "    GCS_HDRS=(-H \"Authorization: Bearer $GCS_ACCESS_TOKEN\")",
+            "    if [[ -n \"${GCS_QUOTA_PROJECT:-}\" ]]; then GCS_HDRS+=(-H \"X-Goog-User-Project: $GCS_QUOTA_PROJECT\"); fi",
+            f"    curl -fsSL \"${{GCS_HDRS[@]}}\" {shlex.quote(gcs_url)} | tar -xz -C \"$TARGET_DIR\"",
+            "    if [[ -x \"$TARGET_DIR/post-restore.sh\" ]]; then",
+            "        \"$TARGET_DIR/post-restore.sh\" \"$TARGET_DIR\"",
+            "    fi",
+            "    CACHE_HIT=1",
+            "fi",
+        ]
     if gdrive_file_id:
         gdrive_url = f"https://www.googleapis.com/drive/v3/files/{gdrive_file_id}?alt=media"
         lines += [
@@ -179,6 +199,8 @@ def engine_install_script(
     remote_cache_dir: str | None = None,
     artifact_url: str | None = None,
     gdrive_file_id: str | None = None,
+    gcs_bucket: str | None = None,
+    gcs_object_name: str | None = None,
     no_build: bool = False,
     save_artifacts: bool = False,
 ) -> str:
@@ -197,7 +219,15 @@ def engine_install_script(
         ])
 
     restore = _cache_restore_snippet(
-        engine, remote_root, target_dir, glibc, remote_cache_dir, artifact_url, gdrive_file_id=gdrive_file_id
+        engine,
+        remote_root,
+        target_dir,
+        glibc,
+        remote_cache_dir,
+        artifact_url,
+        gdrive_file_id=gdrive_file_id,
+        gcs_bucket=gcs_bucket,
+        gcs_object_name=gcs_object_name,
     )
     save = _cache_save_snippet(engine, target_dir, glibc, remote_cache_dir, save_artifacts)
     no_build_guard = (
@@ -316,7 +346,13 @@ def engine_install_script(
     return "\n".join(p for p in parts if p)
 
 
-def model_prepare_script(target: ResolvedTarget, *, remote_root: str) -> str:
+def model_prepare_script(
+    target: ResolvedTarget,
+    *,
+    remote_root: str,
+    gcs_bucket: str | None = None,
+    gcs_workers: int = 8,
+) -> str:
     """Return a bash script that acquires (and if needed converts) the target's weights."""
     models_dir = f"{remote_root}/models/{target.entry_name}"
     if target.engine.id == "mock":
@@ -330,9 +366,32 @@ def model_prepare_script(target: ResolvedTarget, *, remote_root: str) -> str:
     py = shlex.quote(f"{remote_root}/.venv/bin/python")
     lines = [
         f"mkdir -p {shlex.quote(models_dir)}",
-        "export HF_HUB_ENABLE_HF_TRANSFER=1",
+        "export HF_XET_HIGH_PERFORMANCE=1",
     ]
     if target.variant.format == "exl3":
+        if gcs_bucket and target.variant.repo:
+            pull_script = remote_gcs_pull_script(
+                gcs_bucket,
+                model_gcs_prefix(target.variant.repo),
+                models_dir,
+                workers=gcs_workers,
+                python_bin=f"{remote_root}/.venv/bin/python",
+            )
+            lines += [
+                "GCS_OK=0",
+                "if [[ -n \"${GCS_ACCESS_TOKEN:-}\" ]]; then",
+                "    set +e",
+                pull_script,
+                "    GCS_RC=$?",
+                "    set -e",
+                "    if [[ \"$GCS_RC\" -eq 0 ]]; then",
+                "        GCS_OK=1",
+                "    else",
+                "        echo \"[pull] GCS cache miss/incomplete (rc=$GCS_RC), falling back to Hugging Face\"",
+                "    fi",
+                "fi",
+                "if [[ \"$GCS_OK\" -eq 0 ]]; then",
+            ]
         lines += [
             f"{py} - <<'PY'",
             "import os, threading, time",
@@ -357,6 +416,8 @@ def model_prepare_script(target: ResolvedTarget, *, remote_root: str) -> str:
             "print(f'[pull] complete: {total / (1024**3):.2f} GiB', flush=True)",
             "PY",
         ]
+        if gcs_bucket and target.variant.repo:
+            lines.append("fi")
     elif target.variant.format == "gguf":
         quant_filter = target.variant.file or target.variant.quant
         dest_gguf = f"{models_dir}/{target.variant.file or target.entry_name + '.gguf'}"

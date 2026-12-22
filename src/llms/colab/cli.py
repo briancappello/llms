@@ -9,6 +9,18 @@ import sys
 
 from ..errors import ManagerError
 from .catalog import DEFAULT_G4_HARDWARE, HardwareSpec, load_catalog
+from .gcs import (
+    DEFAULT_GCS_BUCKET,
+    DEFAULT_GCS_LOCATION,
+    artifact_gcs_object,
+    ensure_bucket,
+    list_objects,
+    model_gcs_prefix,
+    remote_gcs_pull_script,
+    remote_gcs_push_script,
+    sync_hf_repo_to_gcs,
+    upload_file_resumable as gcs_upload_file_resumable,
+)
 from .gdrive import DEFAULT_CACHE_FOLDER, get_access_token, list_cached_files, upload_file_resumable
 from .planner import (
     DEFAULT_KV_MODE,
@@ -70,6 +82,9 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     up.add_argument("--gdrive-cache", action="store_true", help="stream prebuilt artifacts from Google Drive using colab-cli OAuth2 token")
     up.add_argument("--gdrive-folder", default=DEFAULT_CACHE_FOLDER, help="Google Drive cache folder name")
     up.add_argument("--gdrive-quota-project", default=os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"), help="GCP quota project ID with Drive API enabled (X-Goog-User-Project)")
+    up.add_argument("--gcs-bucket", default=os.environ.get("LLMS_GCS_BUCKET"), help=f"GCS bucket for fast artifact+model pull (e.g. {DEFAULT_GCS_BUCKET})")
+    up.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"), help="GCP quota project ID for Colab Public API and GCS (X-Goog-User-Project)")
+    up.add_argument("--gcs-sync-after-pull", action="store_true", help="push HF-pulled model weights from the VM into --gcs-bucket")
     up.add_argument("--no-build", action="store_true", help="fail instead of falling back to on-VM compilation")
     up.add_argument("--save-artifacts", action="store_true", help="save freshly built engines back to --remote-cache-dir")
     up.add_argument("--force", action="store_true", help="proceed even if fit checks report disk/VRAM shortfall")
@@ -104,6 +119,58 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     cl.add_argument("--folder", default=DEFAULT_CACHE_FOLDER)
     cl.add_argument("--quota-project", default=os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
     cl.add_argument("--json", action="store_true")
+
+    gi = sub.add_parser("gcs-init", help="ensure a US GCS cache bucket exists")
+    gi.add_argument("--bucket", default=os.environ.get("LLMS_GCS_BUCKET") or DEFAULT_GCS_BUCKET)
+    gi.add_argument("--location", default=DEFAULT_GCS_LOCATION)
+    gi.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
+    gi.add_argument("--json", action="store_true")
+
+    gl = sub.add_parser("gcs-list", help="list cached models and engine artifacts in GCS")
+    gl.add_argument("--bucket", default=os.environ.get("LLMS_GCS_BUCKET") or DEFAULT_GCS_BUCKET)
+    gl.add_argument("--prefix", default="")
+    gl.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
+    gl.add_argument("--json", action="store_true")
+
+    gp = sub.add_parser("gcs-push", help="upload a local engine artifact tarball or file to GCS")
+    gp.add_argument("path", help="local file path")
+    gp.add_argument("--object", help="destination GCS object name (default: artifacts/<basename>)")
+    gp.add_argument("--bucket", default=os.environ.get("LLMS_GCS_BUCKET") or DEFAULT_GCS_BUCKET)
+    gp.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
+    gp.add_argument("--overwrite", action="store_true")
+    gp.add_argument("--json", action="store_true")
+
+    gs = sub.add_parser("gcs-sync", help="zero-disk parallel sync of Hugging Face model repo(s) into GCS")
+    gs.add_argument("targets", nargs="+", metavar="MODEL_OR_REPO", help="catalog model id (e.g. nemochonk-flash) or HF org/repo")
+    gs.add_argument("--profiles", help="path to JSON profile overlay")
+    gs.add_argument("--revision", default="main")
+    gs.add_argument("--bucket", default=os.environ.get("LLMS_GCS_BUCKET") or DEFAULT_GCS_BUCKET)
+    gs.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
+    gs.add_argument("--workers", type=int, default=4)
+    gs.add_argument("--json", action="store_true")
+
+    gpv = sub.add_parser("gcs-pull-vm", help="pull a cached GCS model into a running Colab/SSH VM in parallel")
+    gpv.add_argument("target", metavar="MODEL_OR_REPO", help="catalog model id or HF org/repo")
+    gpv.add_argument("-s", "--session", default="g4")
+    gpv.add_argument("--dest", help="remote destination directory (default: /content/colab-llms/models/<name>)")
+    gpv.add_argument("--remote-root", default=DEFAULT_REMOTE_ROOT)
+    gpv.add_argument("--profiles", help="path to JSON profile overlay")
+    gpv.add_argument("--bucket", default=os.environ.get("LLMS_GCS_BUCKET") or DEFAULT_GCS_BUCKET)
+    gpv.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
+    gpv.add_argument("--workers", type=int, default=8)
+    gpv.add_argument("--ssh-target", help="direct SSH user@host[:port] override")
+    gpv.add_argument("-i", "--identity", help="SSH private key path")
+
+    gpush = sub.add_parser("gcs-push-vm", help="push a model directory from a running Colab/SSH VM into GCS in parallel")
+    gpush.add_argument("remote_dir", help="remote directory on the VM to upload")
+    gpush.add_argument("target", metavar="MODEL_OR_REPO", help="catalog model id or HF org/repo (determines GCS prefix)")
+    gpush.add_argument("-s", "--session", default="g4")
+    gpush.add_argument("--profiles", help="path to JSON profile overlay")
+    gpush.add_argument("--bucket", default=os.environ.get("LLMS_GCS_BUCKET") or DEFAULT_GCS_BUCKET)
+    gpush.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
+    gpush.add_argument("--workers", type=int, default=8)
+    gpush.add_argument("--ssh-target", help="direct SSH user@host[:port] override")
+    gpush.add_argument("-i", "--identity", help="SSH private key path")
 
     return colab
 
@@ -178,7 +245,29 @@ def _resolve_config_dir(args) -> Path:
 def _make_transport(args, *, session: str, gpu: str = "G4", reuse: bool = True):
     if getattr(args, "ssh_target", None):
         return SshTransport.parse(args.ssh_target, identity=getattr(args, "identity", None))
-    return ColabTransport(session, gpu=gpu, identity=getattr(args, "identity", None), reuse=reuse)
+    quota_project = getattr(args, "quota_project", None) or getattr(args, "gdrive_quota_project", None)
+    return ColabTransport(
+        session,
+        gpu=gpu,
+        identity=getattr(args, "identity", None),
+        reuse=reuse,
+        quota_project=quota_project,
+    )
+
+
+def _resolve_repo_for_gcs(target: str, profiles_path: str | None = None) -> tuple[str, str, str]:
+    """Return (repo_id, revision, entry_name) from either a catalog model/spec or raw org/repo."""
+    if "/" in target and "@" not in target and "=" not in target:
+        name = target.split("/", 1)[1].lower()
+        return target, "main", name
+    cat = load_catalog(profiles_path)
+    sel = parse_target_spec(target)
+    profile = cat.resolve_model(sel.model)
+    engine = cat.resolve_engine(sel.engine) if sel.engine else None
+    variant = cat.resolve_variant(profile, sel.quant, engine=engine)
+    if not variant.repo:
+        raise ManagerError(f"catalog variant {profile.id}:{variant.id} has no HF repo")
+    return variant.repo, variant.revision or "main", profile.id
 
 
 def _format_catalog(summary: dict) -> str:
@@ -290,6 +379,9 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
             gdrive_cache=args.gdrive_cache,
             gdrive_folder=args.gdrive_folder,
             gdrive_quota_project=args.gdrive_quota_project,
+            gcs_bucket=args.gcs_bucket,
+            gcp_quota_project=args.quota_project,
+            gcs_sync_after_pull=args.gcs_sync_after_pull,
             no_build=args.no_build,
             save_artifacts=args.save_artifacts,
             force=args.force,
@@ -386,6 +478,110 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
         else:
             for item in files:
                 print(f"{item['name']}  {item['size'] / (1024**2):.1f} MiB  id={item['id']}  {item['modifiedTime']}")
+        return 0
+
+    if cmd == "gcs-init":
+        token = get_access_token()
+        meta = ensure_bucket(
+            token,
+            args.bucket,
+            project=args.quota_project,
+            location=args.location,
+        )
+        if args.json:
+            print(json.dumps(meta, indent=2))
+        else:
+            print(f"gs://{meta.get('name', args.bucket)} (location={meta.get('location')}, class={meta.get('storageClass')})")
+        return 0
+
+    if cmd == "gcs-list":
+        token = get_access_token()
+        objs = list_objects(token, args.bucket, prefix=args.prefix, quota_project=args.quota_project)
+        if args.json:
+            print(json.dumps({"bucket": args.bucket, "prefix": args.prefix, "objects": objs}, indent=2))
+        elif not objs:
+            print(f"no objects in gs://{args.bucket}/{args.prefix}")
+        else:
+            groups: dict[str, list[int]] = {}
+            for obj in objs:
+                parts = obj["name"].split("/")
+                key = "/".join(parts[:2]) if len(parts) >= 2 else obj["name"]
+                entry = groups.setdefault(key, [0, 0])
+                entry[0] += 1
+                entry[1] += obj["size"]
+            for key, (count, total_b) in sorted(groups.items()):
+                print(f"gs://{args.bucket}/{key:<62} {count:>4} files  {total_b / (1024**3):>7.2f} GiB")
+        return 0
+
+    if cmd == "gcs-push":
+        token = get_access_token()
+        obj_name = args.object or artifact_gcs_object(args.path)
+        logger = (lambda msg: print(msg, file=sys.stderr)) if args.json else print
+        uploaded = gcs_upload_file_resumable(
+            token,
+            args.bucket,
+            args.path,
+            obj_name,
+            quota_project=args.quota_project,
+            overwrite=args.overwrite,
+            log=logger,
+        )
+        if args.json:
+            print(json.dumps(uploaded, indent=2))
+        else:
+            print(f"uploaded: gs://{args.bucket}/{uploaded['name']} ({uploaded['size'] / (1024**2):.1f} MiB)")
+        return 0
+
+    if cmd == "gcs-sync":
+        logger = (lambda msg: print(msg, file=sys.stderr)) if args.json else print
+        results = []
+        for raw_target in args.targets:
+            repo, rev, _ = _resolve_repo_for_gcs(raw_target, args.profiles)
+            if args.revision != "main":
+                rev = args.revision
+            res = sync_hf_repo_to_gcs(
+                args.bucket,
+                repo,
+                revision=rev,
+                quota_project=args.quota_project,
+                hf_token=os.environ.get("HF_TOKEN"),
+                workers=args.workers,
+                log=logger,
+            )
+            results.append(res)
+        if args.json:
+            print(json.dumps({"bucket": args.bucket, "synced": results}, indent=2))
+        return 0
+
+    if cmd == "gcs-pull-vm":
+        repo, _, entry_name = _resolve_repo_for_gcs(args.target, args.profiles)
+        dest = args.dest or f"{args.remote_root}/models/{entry_name}"
+        token = get_access_token()
+        transport = _make_transport(args, session=args.session, reuse=True)
+        env = {"GCS_ACCESS_TOKEN": token}
+        if args.quota_project:
+            env["GCS_QUOTA_PROJECT"] = args.quota_project
+        transport.exec(
+            remote_gcs_pull_script(args.bucket, model_gcs_prefix(repo), dest, workers=args.workers),
+            env=env,
+            timeout=7200,
+            stream=True,
+        )
+        return 0
+
+    if cmd == "gcs-push-vm":
+        repo, _, _ = _resolve_repo_for_gcs(args.target, args.profiles)
+        token = get_access_token()
+        transport = _make_transport(args, session=args.session, reuse=True)
+        env = {"GCS_ACCESS_TOKEN": token}
+        if args.quota_project:
+            env["GCS_QUOTA_PROJECT"] = args.quota_project
+        transport.exec(
+            remote_gcs_push_script(args.bucket, args.remote_dir, model_gcs_prefix(repo), workers=args.workers),
+            env=env,
+            timeout=7200,
+            stream=True,
+        )
         return 0
 
     raise ManagerError(f"unknown colab command: {cmd!r}")

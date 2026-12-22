@@ -56,7 +56,7 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         plan_1m = plan_provision(self.catalog, [Selection(model="glm", engine="exllamav3")])
         self.assertTrue(plan_1m.ok)
         t1 = plan_1m.targets[0]
-        self.assertEqual(t1.variant.repo, "lovesenko/GLM-5.3-Flash-tr3-4bpw-Abliterated")
+        self.assertEqual(t1.variant.repo, "MikeRoz/GLM-5.3-Flash-Uncensored-4.05bpw-h6-exl3")
         self.assertEqual(t1.parallel, 4)
         self.assertEqual(t1.ctx, 1048576)
         self.assertEqual(t1.cpu_moe_split_experts, 173)

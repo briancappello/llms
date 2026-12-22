@@ -1,13 +1,155 @@
 """Pluggable remote transports for Colab G4 and local SSH/container targets."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
 
 from ..errors import ManagerError
+from .gdrive import get_access_token
+
+COLAB_PUBLIC_API = "https://colaboratory.googleapis.com/v1beta"
+COLAB_SESSIONS_PATH = Path.home() / ".config" / "colab-cli" / "sessions.json"
+
+
+def _colab_api_json(
+    url: str,
+    access_token: str,
+    *,
+    quota_project: str,
+    method: str = "GET",
+    body: dict | None = None,
+    opener=urllib.request.urlopen,
+) -> dict:
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "X-Goog-User-Project": quota_project,
+    }
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with opener(req, timeout=45) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw.strip() else {}
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace").strip()
+        raise ManagerError(f"Colab Public API {method} {url} failed (HTTP {exc.code}): {detail}") from exc
+    except (OSError, ValueError, urllib.error.URLError) as exc:
+        raise ManagerError(f"Colab Public API {method} {url} failed: {exc}") from exc
+
+
+def provision_colab_runtime(
+    access_token: str,
+    *,
+    session_name: str,
+    gpu: str = "G4",
+    quota_project: str,
+    shape: str = "SHAPE_STANDARD",
+    sessions_path: Path = COLAB_SESSIONS_PATH,
+    poll_timeout: float = 120.0,
+    opener=urllib.request.urlopen,
+) -> dict:
+    """Provision a Colab GPU runtime via colaboratory.googleapis.com/v1beta and register it in colab-cli."""
+    runtime_id = f"r-{uuid.uuid4()}"
+    request_id = str(uuid.uuid4())
+    qs = urllib.parse.urlencode({"runtimeId": runtime_id, "requestId": request_id})
+    create_url = f"{COLAB_PUBLIC_API}/runtimes?{qs}"
+    payload = {
+        "runtimeSpec": {
+            "variant": "VARIANT_GPU",
+            "accelerator": gpu.upper(),
+            "shape": shape,
+        }
+    }
+    op = _colab_api_json(
+        create_url,
+        access_token,
+        quota_project=quota_project,
+        method="POST",
+        body=payload,
+        opener=opener,
+    )
+    deadline = time.monotonic() + poll_timeout
+    while not op.get("done"):
+        if time.monotonic() >= deadline:
+            raise ManagerError(f"timed out waiting for Colab {gpu} runtime {runtime_id}")
+        op_name = op.get("name")
+        if not op_name:
+            raise ManagerError(f"Colab Public API LRO lacked operation name: {op!r}")
+        time.sleep(2.0)
+        op = _colab_api_json(
+            f"{COLAB_PUBLIC_API}/{op_name.lstrip('/')}",
+            access_token,
+            quota_project=quota_project,
+            opener=opener,
+        )
+    if op.get("error"):
+        raise ManagerError(f"Colab Public API runtime provisioning error: {op['error']}")
+    runtime = op.get("response") or {}
+    endpoint = runtime.get("endpoint")
+    runtime_name = runtime.get("name") or f"runtimes/{runtime_id}"
+    if not endpoint:
+        raise ManagerError(f"Colab Public API runtime lacked endpoint: {runtime!r}")
+
+    sessions_path = Path(sessions_path)
+    sessions_path.parent.mkdir(parents=True, exist_ok=True)
+    store = {"sessions": {}}
+    if sessions_path.is_file():
+        try:
+            loaded = json.loads(sessions_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                store = loaded
+                store.setdefault("sessions", {})
+        except ValueError:
+            pass
+    store["sessions"][session_name] = {
+        "name": session_name,
+        "endpoint": endpoint,
+        "runtime_name": runtime_name,
+        "accelerator": gpu.upper(),
+        "variant": "gpu",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    sessions_path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
+    return {
+        "session": session_name,
+        "endpoint": endpoint,
+        "runtime_name": runtime_name,
+        "accelerator": gpu.upper(),
+    }
+
+
+def delete_colab_runtime(
+    access_token: str,
+    runtime_name: str,
+    *,
+    quota_project: str,
+    opener=urllib.request.urlopen,
+) -> dict:
+    """Delete a Colab runtime via the Public API."""
+    name = runtime_name.lstrip("/")
+    if not name.startswith("runtimes/"):
+        name = f"runtimes/{name}"
+    url = f"{COLAB_PUBLIC_API}/{name}?allowMissing=true"
+    return _colab_api_json(
+        url,
+        access_token,
+        quota_project=quota_project,
+        method="DELETE",
+        opener=opener,
+    )
 
 
 @dataclass(frozen=True)
@@ -185,13 +327,16 @@ class SshTransport(Transport):
 
 
 class ColabTransport(Transport):
-    """Google Colab G4 transport backed by `colab new`, `colab ssh`, and `colab stop`."""
+    """Google Colab G4 transport backed by Colab Public API / `colab` CLI."""
 
     kind = "colab"
 
     def __init__(self, session: str, *, gpu: str = "G4", colab_bin: str | None = None,
                  identity: str | None = None, reuse: bool = True,
-                 runner=subprocess.run, popen=subprocess.Popen):
+                 quota_project: str | None = None,
+                 sessions_path: Path = COLAB_SESSIONS_PATH,
+                 runner=subprocess.run, popen=subprocess.Popen,
+                 token_fn=get_access_token, opener=urllib.request.urlopen):
         if not session or any(c in session for c in " \t\n\r/"):
             raise ManagerError(f"invalid Colab session name: {session!r}")
         resolved = colab_bin or shutil.which("colab")
@@ -202,8 +347,16 @@ class ColabTransport(Transport):
         self.colab_bin = str(Path(resolved).expanduser().absolute()) if "/" in resolved else resolved
         self.identity = identity
         self.reuse = reuse
+        self.quota_project = (
+            quota_project
+            or os.environ.get("LLMS_GCP_QUOTA_PROJECT")
+            or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT")
+        )
+        self.sessions_path = Path(sessions_path)
         self.runner = runner
         self.popen = popen
+        self.token_fn = token_fn
+        self.opener = opener
 
     def _proxy_command(self) -> str:
         parts = [self.colab_bin, "ssh", "--proxy-mode", "-s", self.session]
@@ -220,6 +373,16 @@ class ColabTransport(Transport):
             env.pop("PYTHON_KEYRING_BACKEND", None)
         return env
 
+    def _recorded_runtime_name(self) -> str | None:
+        if not self.sessions_path.is_file():
+            return None
+        try:
+            data = json.loads(self.sessions_path.read_text(encoding="utf-8"))
+        except ValueError:
+            return None
+        entry = (data.get("sessions") or {}).get(self.session)
+        return entry.get("runtime_name") if isinstance(entry, dict) else None
+
     def session_exists(self) -> bool:
         proc = self.runner(
             [self.colab_bin, "status", "-s", self.session],
@@ -230,6 +393,16 @@ class ColabTransport(Transport):
     def ensure_instance(self) -> None:
         if self.reuse and self.session_exists():
             return
+        if self.quota_project:
+            provision_colab_runtime(
+                self.token_fn(),
+                session_name=self.session,
+                gpu=self.gpu,
+                quota_project=self.quota_project,
+                sessions_path=self.sessions_path,
+                opener=self.opener,
+            )
+            return
         cmd = [self.colab_bin, "new", "-s", self.session, "--gpu", self.gpu]
         proc = self.runner(cmd, capture_output=True, text=True, env=self._clean_env())
         if proc.returncode != 0:
@@ -237,13 +410,23 @@ class ColabTransport(Transport):
             raise ManagerError(f"failed to provision Colab {self.gpu} session {self.session!r}: {detail}")
 
     def stop_instance(self) -> None:
+        runtime_name = self._recorded_runtime_name()
         proc = self.runner(
             [self.colab_bin, "stop", "-s", self.session],
             capture_output=True, text=True, env=self._clean_env(),
         )
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout).strip()
-            raise ManagerError(f"failed to stop Colab session {self.session!r}: {detail}")
+        if proc.returncode == 0:
+            return
+        if runtime_name and self.quota_project:
+            delete_colab_runtime(
+                self.token_fn(),
+                runtime_name,
+                quota_project=self.quota_project,
+                opener=self.opener,
+            )
+            return
+        detail = (proc.stderr or proc.stdout).strip()
+        raise ManagerError(f"failed to stop Colab session {self.session!r}: {detail}")
 
     def exec(self, script: str, *, env: dict[str, str] | None = None,
              check: bool = True, timeout: int | None = None, stream: bool = False) -> CommandResult:
