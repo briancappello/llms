@@ -21,6 +21,14 @@ from .gcs import (
     sync_hf_repo_to_gcs,
     upload_file_resumable as gcs_upload_file_resumable,
 )
+from .gce_sync import (
+    DEFAULT_GCE_DISK_GIB,
+    DEFAULT_GCE_DISK_TYPE,
+    DEFAULT_GCE_MACHINE_TYPE,
+    DEFAULT_GCE_ZONES,
+    RepoSyncSpec,
+    sync_repos_via_gce,
+)
 from .gdrive import DEFAULT_CACHE_FOLDER, get_access_token, list_cached_files, upload_file_resumable
 from .planner import (
     DEFAULT_KV_MODE,
@@ -140,13 +148,24 @@ def add_colab_subparser(subparsers) -> argparse.ArgumentParser:
     gp.add_argument("--overwrite", action="store_true")
     gp.add_argument("--json", action="store_true")
 
-    gs = sub.add_parser("gcs-sync", help="zero-disk parallel sync of Hugging Face model repo(s) into GCS")
+    gs = sub.add_parser("gcs-sync", help="sync Hugging Face model repo(s) into GCS (local streaming or fast GCE worker)")
     gs.add_argument("targets", nargs="+", metavar="MODEL_OR_REPO", help="catalog model id (e.g. nemochonk-flash) or HF org/repo")
+    gs.add_argument("--via", choices=("gce", "local"), default="gce", help="transfer runner: disposable GCE worker (default, multi-Gbps) or local streaming")
     gs.add_argument("--profiles", help="path to JSON profile overlay")
     gs.add_argument("--revision", default="main")
     gs.add_argument("--bucket", default=os.environ.get("LLMS_GCS_BUCKET") or DEFAULT_GCS_BUCKET)
     gs.add_argument("--quota-project", default=os.environ.get("LLMS_GCP_QUOTA_PROJECT") or os.environ.get("LLMS_GDRIVE_QUOTA_PROJECT"))
-    gs.add_argument("--workers", type=int, default=4)
+    gs.add_argument("--workers", type=int, default=4, help="parallel file workers (local mode)")
+    gs.add_argument("--machine-type", default=DEFAULT_GCE_MACHINE_TYPE, help=f"GCE worker machine type (default: {DEFAULT_GCE_MACHINE_TYPE})")
+    gs.add_argument("--zone", action="append", help="GCE zone(s) to try in order")
+    gs.add_argument("--disk-gib", type=int, default=DEFAULT_GCE_DISK_GIB, help=f"GCE boot disk size in GiB (default: {DEFAULT_GCE_DISK_GIB})")
+    gs.add_argument("--disk-type", default=DEFAULT_GCE_DISK_TYPE, help=f"GCE boot disk type (default: {DEFAULT_GCE_DISK_TYPE})")
+    gs.add_argument("--local-ssd", action="store_true", help="attach a 375 GiB NVMe Local SSD to the GCE worker")
+    gs.add_argument("--no-spot", action="store_true", help="skip Spot provisioning and use STANDARD on-demand GCE VM")
+    gs.add_argument("--download-workers", type=int, default=3, help="concurrent hf_xet downloads on GCE worker")
+    gs.add_argument("--upload-workers", type=int, default=4, help="concurrent gcloud storage uploads on GCE worker")
+    gs.add_argument("--max-staged-files", type=int, default=6, help="max files staged in RAM/disk simultaneously on GCE worker")
+    gs.add_argument("--keep-vm", action="store_true", help="leave GCE worker running after sync (for debugging)")
     gs.add_argument("--json", action="store_true")
 
     gpv = sub.add_parser("gcs-pull-vm", help="pull a cached GCS model into a running Colab/SSH VM in parallel")
@@ -534,11 +553,42 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
 
     if cmd == "gcs-sync":
         logger = (lambda msg: print(msg, file=sys.stderr)) if args.json else print
-        results = []
+        resolved = []
         for raw_target in args.targets:
             repo, rev, _ = _resolve_repo_for_gcs(raw_target, args.profiles)
             if args.revision != "main":
                 rev = args.revision
+            resolved.append((repo, rev))
+
+        if args.via == "gce":
+            hf_token = os.environ.get("HF_TOKEN")
+            if not hf_token:
+                tok_path = Path.home() / ".cache" / "huggingface" / "token"
+                if tok_path.is_file():
+                    hf_token = tok_path.read_text(encoding="utf-8").strip() or None
+            res = sync_repos_via_gce(
+                args.bucket,
+                [RepoSyncSpec(repo=r, revision=rv) for r, rv in resolved],
+                project=args.quota_project,
+                zones=tuple(args.zone) if args.zone else DEFAULT_GCE_ZONES,
+                machine_type=args.machine_type,
+                disk_gib=args.disk_gib,
+                disk_type=args.disk_type,
+                local_ssd=args.local_ssd,
+                spot=not args.no_spot,
+                download_workers=args.download_workers,
+                upload_workers=args.upload_workers,
+                max_staged_files=args.max_staged_files,
+                keep_vm=args.keep_vm,
+                hf_token=hf_token,
+                log=logger,
+            )
+            if args.json:
+                print(json.dumps({"bucket": args.bucket, **res}, indent=2))
+            return 0
+
+        results = []
+        for repo, rev in resolved:
             res = sync_hf_repo_to_gcs(
                 args.bucket,
                 repo,
