@@ -641,7 +641,6 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
     if target.cpu_moe_split_experts and target.cpu_moe_split_experts > 0:
         model_cfg["cpu_moe_split_experts"] = target.cpu_moe_split_experts
         model_cfg["cpu_moe_pinned_arena"] = True
-        model_cfg["cpu_moe_threads"] = 32
     if target.sparse_kv_sysmem_layers > 0:
         model_cfg["sparse_kv_sysmem_layers"] = target.sparse_kv_sysmem_layers
 
@@ -654,9 +653,8 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
         draft_cfg.update({
             "draft_num_tokens": 5,
             "dynamic_draft": True,
-            "draft_confidence": 0.3,
+            "draft_confidence": 0.25,
             "draft_max_rows": 0,
-            "sparse_draft_head": 8192,
         })
 
     memory_cfg: dict = {
