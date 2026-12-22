@@ -1,5 +1,6 @@
 """Hybrid engine installers (cached artifact -> upstream release -> source build) and model fetchers."""
 
+import base64
 from pathlib import Path
 import shlex
 import urllib.parse
@@ -347,9 +348,26 @@ def engine_install_script(
     return "\n".join(p for p in parts if p)
 
 
+MISTRAL_TEKKEN_CHAT_TEMPLATE = (
+    "{{- bos_token -}}"
+    "{%- set loop_messages = messages -%}"
+    "{%- if loop_messages and loop_messages[0]['role'] == 'system' -%}"
+    "{{- '[SYSTEM_PROMPT]' + loop_messages[0]['content'] + '[/SYSTEM_PROMPT]' -}}"
+    "{%- set loop_messages = loop_messages[1:] -%}"
+    "{%- endif -%}"
+    "{%- for message in loop_messages -%}"
+    "{%- if message['role'] == 'user' -%}"
+    "{{- '[INST]' + message['content'] + '[/INST]' -}}"
+    "{%- elif message['role'] == 'assistant' -%}"
+    "{{- message['content'] + eos_token -}}"
+    "{%- endif -%}"
+    "{%- endfor -%}"
+)
+
 KNOWN_TOKENIZER_OVERRIDES: dict[str, dict[str, str]] = {
     "benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw": {
         "tokenizer.json": "https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw/resolve/main/tokenizer.json",
+        "chat_template.jinja": "data:text/plain;base64," + base64.b64encode(MISTRAL_TEKKEN_CHAT_TEMPLATE.encode("utf-8")).decode("ascii"),
     },
 }
 
@@ -450,9 +468,15 @@ def model_prepare_script(
         if overrides:
             for rel, url in overrides.items():
                 dest_override = f"{models_dir}/{rel.lstrip('/')}"
-                lines.append(
-                    f"curl -fsSL {shlex.quote(url)} -o {shlex.quote(dest_override)}.tmp && mv -f {shlex.quote(dest_override)}.tmp {shlex.quote(dest_override)}"
-                )
+                if url.startswith("data:text/plain;base64,"):
+                    b64 = url.split(",", 1)[1]
+                    lines.append(
+                        f"printf %s {shlex.quote(b64)} | base64 -d > {shlex.quote(dest_override)}.tmp && mv -f {shlex.quote(dest_override)}.tmp {shlex.quote(dest_override)}"
+                    )
+                else:
+                    lines.append(
+                        f"curl -fsSL {shlex.quote(url)} -o {shlex.quote(dest_override)}.tmp && mv -f {shlex.quote(dest_override)}.tmp {shlex.quote(dest_override)}"
+                    )
     elif target.variant.format == "gguf":
         quant_filter = target.variant.file or target.variant.quant
         dest_gguf = f"{models_dir}/{target.variant.file or target.entry_name + '.gguf'}"

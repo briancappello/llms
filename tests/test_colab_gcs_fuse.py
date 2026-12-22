@@ -49,6 +49,20 @@ class TestStreamFuse(unittest.TestCase):
         self.assertIn("--symlink", script)
         self.assertIn("model-00047-of-00048.safetensors=", script)
 
+    def test_nemochonk_overrides_tokenizer_and_chat_template(self):
+        import urllib.request
+        from llms.colab.engines import KNOWN_TOKENIZER_OVERRIDES
+        cat = load_catalog()
+        plan = plan_provision(cat, [Selection(model="nemochonk", engine="exllamav3", ctx=524288, parallel=4)])
+        prep = model_prepare_script(plan.targets[0], remote_root=plan.remote_root, gcs_stream=True)
+        self.assertIn("tokenizer.json=", prep)
+        self.assertIn("chat_template.jinja=", prep)
+        ct_url = KNOWN_TOKENIZER_OVERRIDES["benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw"]["chat_template.jinja"]
+        with urllib.request.urlopen(ct_url) as resp:
+            decoded = resp.read().decode("utf-8")
+        self.assertIn("[INST]", decoded)
+        self.assertIn("eos_token", decoded)
+
 
 if __name__ == "__main__":
     unittest.main()
