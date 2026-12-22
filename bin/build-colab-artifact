@@ -256,6 +256,14 @@ if [[ ! -f "$SRC_DIR/maya/third_party/llama.cpp/ggml/CMakeLists.txt" ]]; then
 fi
 NVCC_BIN="$(command -v nvcc || echo /usr/local/cuda/bin/nvcc)"
 CUDA_ROOT="$(dirname "$(dirname "$NVCC_BIN")")"
+if [[ ! -f "$CUDA_ROOT/include/cuda_profiler_api.h" || ! -f "$CUDA_ROOT/include/nvtx3/nvToolsExt.h" ]]; then
+    HDR_DIR="$SRC_DIR/cuda-headers"
+    mkdir -p "$HDR_DIR"
+    uv pip install --python "$EXL_DIR/.venv/bin/python" --target "$HDR_DIR" nvidia-cuda-profiler-api nvidia-nvtx >/dev/null 2>&1 || true
+    for inc in "$HDR_DIR"/nvidia/*/include; do
+        if [[ -d "$inc" ]]; then export CPATH="$inc${CPATH:+:$CPATH}"; fi
+    done
+fi
 if [[ ! -x "$MAYA_DIR/build/maya" ]]; then
     cmake -S "$SRC_DIR/maya" -B "$SRC_DIR/maya/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
@@ -319,15 +327,22 @@ if [[ ! -x "$BASALT_DIR/bin/basalt" ]]; then
         -DCMAKE_CUDA_ARCHITECTURES="$ARCH" \
         -DBASALT_MODELS="$BASALT_MODELS"
     cmake --build "$SRC_DIR/basalt/build" -j"$(nproc)"
-    cp -a "$SRC_DIR/basalt/bin" "$SRC_DIR/basalt/serve" "$SRC_DIR/basalt/tools" \
-        "$SRC_DIR/basalt/data" "$SRC_DIR/basalt/requirements.txt" "$BASALT_DIR/"
+    for item in bin serve tools data requirements.txt pyproject.toml uv.lock; do
+        if [[ -e "$SRC_DIR/basalt/$item" ]]; then
+            cp -a "$SRC_DIR/basalt/$item" "$BASALT_DIR/"
+        fi
+    done
 fi
 if [[ ! -x "$BASALT_DIR/.venv/bin/python" ]]; then
     uv venv --python 3.12 "$BASALT_DIR/.venv"
 fi
 uv pip install --python "$BASALT_DIR/.venv/bin/python" pip >/dev/null
-if [[ -f "$BASALT_DIR/requirements.txt" ]] && ! ls "$BASALT_DIR/wheels"/*.whl >/dev/null 2>&1; then
-    "$BASALT_DIR/.venv/bin/python" -m pip download --dest "$BASALT_DIR/wheels" -r "$BASALT_DIR/requirements.txt" || true
+if ! ls "$BASALT_DIR/wheels"/*.whl >/dev/null 2>&1; then
+    if [[ -f "$BASALT_DIR/requirements.txt" ]]; then
+        "$BASALT_DIR/.venv/bin/python" -m pip download --dest "$BASALT_DIR/wheels" -r "$BASALT_DIR/requirements.txt" || true
+    elif [[ -f "$BASALT_DIR/pyproject.toml" ]]; then
+        "$BASALT_DIR/.venv/bin/python" -m pip download --dest "$BASALT_DIR/wheels" "$BASALT_DIR" || true
+    fi
 fi
 if ls "$BASALT_DIR/wheels"/*.whl >/dev/null 2>&1; then
     uv pip install --python "$BASALT_DIR/.venv/bin/python" --no-index --no-deps "$BASALT_DIR"/wheels/*.whl || true
