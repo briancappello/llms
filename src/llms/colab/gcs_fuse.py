@@ -20,7 +20,7 @@ from pathlib import Path
 import shlex
 
 DEFAULT_SHM_CACHE_DIR = "/dev/shm/llms-stream-fuse"
-DEFAULT_SHM_BUDGET_GIB = 16.0
+DEFAULT_SHM_BUDGET_GIB = 22.0
 DEFAULT_HEADER_PREFETCH_BYTES = 16 * 1024 * 1024
 DEFAULT_SMALL_FILE_BYTES = 32 * 1024 * 1024
 DEFAULT_PREFETCH_AHEAD = 2
@@ -271,7 +271,17 @@ class RollingStreamFS(Operations):
 
     def _evict_if_needed_locked(self, incoming_bytes: int, protect: set[str]) -> None:
         while self._cached_shards and (self._cached_bytes + incoming_bytes > self.shm_budget_bytes):
-            victim = next((k for k in self._cached_shards if k not in protect), None)
+            victim = next(
+                (k for k, e in self._cached_shards.items() if k not in protect and e["was_read"] and e["readers"] == 0),
+                None,
+            )
+            if victim is None:
+                victim = next(
+                    (k for k, e in self._cached_shards.items() if k not in protect and e["readers"] == 0),
+                    None,
+                )
+            if victim is None:
+                victim = next((k for k in self._cached_shards if k not in protect), None)
             if victim is None:
                 break
             self._evict_entry_locked(victim, reason="budget")
@@ -543,7 +553,7 @@ def main():
     ap.add_argument("--prefix", default="")
     ap.add_argument("--mountpoint", required=True)
     ap.add_argument("--shm-dir", default="/dev/shm/llms-stream-fuse")
-    ap.add_argument("--shm-budget-gib", type=float, default=16.0)
+    ap.add_argument("--shm-budget-gib", type=float, default=22.0)
     ap.add_argument("--header-mib", type=int, default=16)
     ap.add_argument("--small-file-mib", type=int, default=32)
     ap.add_argument("--prefetch-ahead", type=int, default=2)
