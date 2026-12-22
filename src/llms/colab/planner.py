@@ -234,7 +234,7 @@ def auto_cpu_moe_split(
     if n_experts <= 0 or variant.format != "exl3" or hardware.vram_gib <= 0:
         return variant.cpu_moe_split_experts
 
-    dense_gib = max(8.5, variant.disk_gib * 0.06)
+    dense_gib = variant.non_expert_gib if variant.non_expert_gib > 0 else max(8.5, variant.disk_gib * 0.06)
     moe_total_gib = max(1.0, variant.disk_gib - dense_gib)
     promote_slots = 0
     raw_promote = (variant.env or {}).get("EXL3_MOE_CPU_PROMOTE", "0")

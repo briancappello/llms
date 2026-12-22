@@ -447,6 +447,12 @@ def model_prepare_script(
         ]
         if gcs_bucket and target.variant.repo:
             lines.append("fi")
+        if overrides:
+            for rel, url in overrides.items():
+                dest_override = f"{models_dir}/{rel.lstrip('/')}"
+                lines.append(
+                    f"curl -fsSL {shlex.quote(url)} -o {shlex.quote(dest_override)}.tmp && mv -f {shlex.quote(dest_override)}.tmp {shlex.quote(dest_override)}"
+                )
     elif target.variant.format == "gguf":
         quant_filter = target.variant.file or target.variant.quant
         dest_gguf = f"{models_dir}/{target.variant.file or target.entry_name + '.gguf'}"

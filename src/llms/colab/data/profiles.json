@@ -109,6 +109,7 @@
           "revision": "main",
           "engines": ["exllamav3"],
           "disk_gib": 153.8,
+          "non_expert_gib": 8.2,
           "min_vram_gib": 56.0,
           "total_mem_gib": 162.0,
           "cpu_moe_split_experts": 173,
@@ -205,7 +206,7 @@
       "default_ctx": 1048576,
       "output_tokens": 131072,
       "n_routed_experts": 512,
-      "kv_kib_per_token_q8": 6.5,
+      "kv_kib_per_token_q8": 7.5,
       "reasoning": {
         "effort": ["none", "low", "medium", "high", "max"],
         "default": "medium"
@@ -219,9 +220,10 @@
           "revision": "main",
           "engines": ["exllamav3"],
           "disk_gib": 184.1,
+          "non_expert_gib": 18.0,
           "min_vram_gib": 60.0,
           "total_mem_gib": 192.0,
-          "cpu_moe_split_experts": 332,
+          "cpu_moe_split_experts": 324,
           "has_mtp": true,
           "abliterated": false,
           "env": {

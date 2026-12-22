@@ -60,6 +60,7 @@ class QuantVariant:
     disk_gib: float
     min_vram_gib: float
     total_mem_gib: float
+    non_expert_gib: float = 0.0
     file: str | None = None
     cpu_moe_split_experts: int | None = None
     has_mtp: bool = False
@@ -217,6 +218,7 @@ def _parse_variant(variant_id: str, data: dict) -> QuantVariant:
         disk_gib=float(data.get("disk_gib", 0.0)),
         min_vram_gib=float(data.get("min_vram_gib", 0.0)),
         total_mem_gib=float(data.get("total_mem_gib", 0.0)),
+        non_expert_gib=float(data.get("non_expert_gib", 0.0)),
         file=data.get("file"),
         cpu_moe_split_experts=int(split) if split is not None else None,
         has_mtp=bool(data.get("has_mtp", False)),
