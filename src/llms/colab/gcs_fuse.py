@@ -1,25 +1,25 @@
-"""Zero-disk GCS FUSE streaming mount for direct-to-VRAM/RAM model loading on Colab G4.
+"""Source-agnostic zero-disk FUSE streaming mount for direct-to-VRAM/RAM model loading.
 
-Mounts a GCS model prefix (e.g. gs://ortus-nova-colab-cache-us/models/<repo>/) as a read-only
-POSIX filesystem backed by a bounded rolling RAM buffer in /dev/shm:
+Supports both:
+  - Hugging Face (`source="hf"`): uses `HF_XET_HIGH_PERFORMANCE=1` (`hf_hub_download`) / range-curl
+    straight into a rolling `/dev/shm` RAM buffer (zero GCS cost, zero local disk I/O).
+  - GCS (`source="gcs"`): uses 16-way parallel range-curl into `/dev/shm`.
+
+Behavior:
   - Small files (<= 32 MiB: config.json, tokenizer.json, index.json, etc.) are cached in RAM on mount.
   - Large safetensors shards have their first 16 MiB header prefetched on mount so ExLlamaV3's
-    SafetensorsCollection header scan completes in <1s without downloading any shard bodies.
-  - When the engine reads past the header of shard i, shard i is fetched into /dev/shm via
-    16-way parallel range-curl (saturating the NIC without touching Colab's throttled /content disk),
-    shards i+1..i+prefetch are prefetched in the background, and older shards are evicted once
-    the /dev/shm budget is exceeded.
+    SafetensorsCollection header scan completes in <1s without downloading shard bodies.
+  - When the engine reads past the header of shard i, shard i is fetched straight into /dev/shm,
+    shards i+1..i+prefetch are prefetched in the background, and older shards are evicted once the
+    /dev/shm budget is exceeded.
 """
 
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
 import shlex
-import urllib.parse
 
-DEFAULT_SHM_CACHE_DIR = "/dev/shm/llms-gcs-fuse"
+DEFAULT_SHM_CACHE_DIR = "/dev/shm/llms-stream-fuse"
 DEFAULT_SHM_BUDGET_GIB = 24.0
 DEFAULT_HEADER_PREFETCH_BYTES = 16 * 1024 * 1024
 DEFAULT_SMALL_FILE_BYTES = 32 * 1024 * 1024
@@ -27,10 +27,10 @@ DEFAULT_PREFETCH_AHEAD = 2
 DEFAULT_RANGE_WORKERS = 16
 
 
-def build_gcs_fuse_daemon_script() -> str:
-    """Return a self-contained Python script that mounts a GCS prefix via fusepy + /dev/shm rolling cache."""
+def build_stream_fuse_daemon_script() -> str:
+    """Return a self-contained Python script that mounts an HF repo or GCS prefix via FUSE + /dev/shm."""
     return r'''#!/usr/bin/env python3
-"""Read-only FUSE filesystem streaming GCS objects through a rolling /dev/shm RAM buffer."""
+"""Read-only FUSE filesystem streaming HF or GCS model files through a rolling /dev/shm RAM buffer."""
 
 from __future__ import annotations
 
@@ -53,26 +53,35 @@ import urllib.request
 from fuse import FUSE, FuseOSError, Operations
 
 
-class GcsRollingCacheFS(Operations):
+class RollingStreamFS(Operations):
     def __init__(
         self,
         *,
-        bucket: str,
-        prefix: str,
-        token: str,
-        quota_project: str,
+        source: str,
+        repo: str = "",
+        revision: str = "main",
+        hf_token: str = "",
+        bucket: str = "",
+        prefix: str = "",
+        gcs_token: str = "",
+        quota_project: str = "",
         shm_dir: Path,
         shm_budget_bytes: int,
         header_bytes: int,
         small_file_bytes: int,
         prefetch_ahead: int,
         range_workers: int,
+        overrides: dict[str, str] | None = None,
     ):
+        self.source = source
+        self.repo = repo
+        self.revision = revision or "main"
+        self.hf_token = hf_token
         self.bucket = bucket
         self.prefix = prefix.lstrip("/")
         if self.prefix and not self.prefix.endswith("/"):
             self.prefix += "/"
-        self.token = token
+        self.gcs_token = gcs_token
         self.quota_project = quota_project
         self.shm_dir = shm_dir
         self.shm_dir.mkdir(parents=True, exist_ok=True)
@@ -81,6 +90,7 @@ class GcsRollingCacheFS(Operations):
         self.small_file_bytes = small_file_bytes
         self.prefetch_ahead = max(0, prefetch_ahead)
         self.range_workers = max(1, range_workers)
+        self.overrides = overrides or {}
         self.curl = shutil.which("curl")
 
         self.files: dict[str, dict] = {}
@@ -99,77 +109,106 @@ class GcsRollingCacheFS(Operations):
         self._load_manifest()
         self._warm_metadata_and_headers()
 
-    def _gcs_headers(self) -> dict[str, str]:
-        h = {"Authorization": f"Bearer {self.token}"}
-        if self.quota_project:
-            h["X-Goog-User-Project"] = self.quota_project
+    def _auth_headers(self) -> dict[str, str]:
+        if self.source == "gcs":
+            h = {"Authorization": f"Bearer {self.gcs_token}"}
+            if self.quota_project:
+                h["X-Goog-User-Project"] = self.quota_project
+            return h
+        h = {"User-Agent": "llms-stream-fuse/1.0"}
+        if self.hf_token:
+            h["Authorization"] = f"Bearer {self.hf_token}"
         return h
 
-    def _media_url(self, obj_name: str) -> str:
-        enc_b = urllib.parse.quote(self.bucket, safe="")
-        enc_o = urllib.parse.quote(obj_name, safe="")
-        return f"https://storage.googleapis.com/storage/v1/b/{enc_b}/o/{enc_o}?alt=media"
+    def _file_url(self, meta: dict) -> str:
+        if meta.get("url"):
+            return meta["url"]
+        if self.source == "gcs":
+            enc_b = urllib.parse.quote(self.bucket, safe="")
+            enc_o = urllib.parse.quote(meta["object"], safe="")
+            return f"https://storage.googleapis.com/storage/v1/b/{enc_b}/o/{enc_o}?alt=media"
+        enc_rev = urllib.parse.quote(self.revision, safe="")
+        enc_rel = urllib.parse.quote(meta["rel"], safe="/")
+        return f"https://huggingface.co/{self.repo}/resolve/{enc_rev}/{enc_rel}"
+
+    def _register_file(self, rel: str, meta: dict) -> None:
+        vpath = "/" + rel.lstrip("/")
+        self.files[vpath] = meta
+        parts = vpath.strip("/").split("/")
+        for i in range(1, len(parts)):
+            self.dirs.add("/" + "/".join(parts[:i]))
 
     def _load_manifest(self) -> None:
-        pt = None
-        enc_b = urllib.parse.quote(self.bucket, safe="")
-        while True:
-            qs = {"prefix": self.prefix, "fields": "items(name,size),nextPageToken", "maxResults": "1000"}
-            if pt:
-                qs["pageToken"] = pt
-            url = f"https://storage.googleapis.com/storage/v1/b/{enc_b}/o?{urllib.parse.urlencode(qs)}"
-            req = urllib.request.Request(url, headers=self._gcs_headers())
+        if self.source == "gcs":
+            pt = None
+            enc_b = urllib.parse.quote(self.bucket, safe="")
+            while True:
+                qs = {"prefix": self.prefix, "fields": "items(name,size),nextPageToken", "maxResults": "1000"}
+                if pt:
+                    qs["pageToken"] = pt
+                url = f"https://storage.googleapis.com/storage/v1/b/{enc_b}/o?{urllib.parse.urlencode(qs)}"
+                req = urllib.request.Request(url, headers=self._auth_headers())
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                for item in data.get("items") or []:
+                    rel = item["name"][len(self.prefix):]
+                    if not rel or rel.endswith("/"):
+                        continue
+                    self._register_file(rel, {"object": item["name"], "rel": rel, "size": int(item.get("size", 0))})
+                pt = data.get("nextPageToken")
+                if not pt:
+                    break
+        elif self.source == "hf":
+            enc_rev = urllib.parse.quote(self.revision, safe="")
+            url = f"https://huggingface.co/api/models/{self.repo}/revision/{enc_rev}?blobs=true"
+            req = urllib.request.Request(url, headers=self._auth_headers())
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            for item in data.get("items") or []:
-                rel = item["name"][len(self.prefix):]
-                if not rel or rel.endswith("/"):
+            for sib in data.get("siblings") or []:
+                rel = sib.get("rfilename")
+                size = sib.get("size")
+                if not rel or size is None:
                     continue
-                vpath = "/" + rel.lstrip("/")
-                size = int(item.get("size", 0))
-                self.files[vpath] = {"object": item["name"], "size": size}
-                parts = vpath.strip("/").split("/")
-                for i in range(1, len(parts)):
-                    d = "/" + "/".join(parts[:i])
-                    self.dirs.add(d)
-            pt = data.get("nextPageToken")
-            if not pt:
-                break
+                self._register_file(rel, {"rel": rel, "size": int(size)})
+        else:
+            raise ValueError(f"unsupported stream source: {self.source!r}")
+
+        for rel, override_url in self.overrides.items():
+            req = urllib.request.Request(override_url, headers={"User-Agent": "llms-stream-fuse/1.0"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read()
+            vpath = "/" + rel.lstrip("/")
+            self._register_file(rel, {"rel": rel, "size": len(raw), "url": override_url})
+            self._headers[vpath] = raw
 
         entries: dict[str, set[str]] = {d: set() for d in self.dirs}
         for d in self.dirs:
             if d == "/":
                 continue
-            parent = str(Path(d).parent)
-            entries.setdefault(parent, set()).add(Path(d).name)
+            entries.setdefault(str(Path(d).parent), set()).add(Path(d).name)
         for f in self.files:
-            parent = str(Path(f).parent)
-            entries.setdefault(parent, set()).add(Path(f).name)
+            entries.setdefault(str(Path(f).parent), set()).add(Path(f).name)
         self.dir_entries = {k: sorted(v) for k, v in entries.items()}
         self.shard_order = sorted(
             f for f, meta in self.files.items()
             if meta["size"] > self.small_file_bytes
         )
         total_gib = sum(m["size"] for m in self.files.values()) / (1024**3)
+        label = f"gs://{self.bucket}/{self.prefix}" if self.source == "gcs" else f"hf://{self.repo}@{self.revision}"
         print(
-            f"[gcs-fuse] indexed {len(self.files)} files ({total_gib:.2f} GiB, {len(self.shard_order)} large shards) "
-            f"from gs://{self.bucket}/{self.prefix}",
+            f"[stream-fuse] indexed {len(self.files)} files ({total_gib:.2f} GiB, {len(self.shard_order)} shards) from {label}",
             flush=True,
         )
 
-    def _fetch_range(self, obj_name: str, start: int, end_inclusive: int) -> bytes:
-        url = self._media_url(obj_name)
+    def _fetch_range(self, meta: dict, start: int, end_inclusive: int) -> bytes:
+        url = self._file_url(meta)
         if self.curl:
-            cmd = [
-                self.curl, "-fsSL", "--retry", "3", "--retry-delay", "1",
-                "-H", f"Authorization: Bearer {self.token}",
-                "-r", f"{start}-{end_inclusive}",
-                url,
-            ]
-            if self.quota_project:
-                cmd[6:6] = ["-H", f"X-Goog-User-Project: {self.quota_project}"]
+            cmd = [self.curl, "-fsSL", "--retry", "3", "--retry-delay", "1"]
+            for k, v in self._auth_headers().items():
+                cmd += ["-H", f"{k}: {v}"]
+            cmd += ["-r", f"{start}-{end_inclusive}", url]
             return subprocess.run(cmd, stdout=subprocess.PIPE, check=True).stdout
-        hdrs = self._gcs_headers()
+        hdrs = self._auth_headers()
         hdrs["Range"] = f"bytes={start}-{end_inclusive}"
         with urllib.request.urlopen(urllib.request.Request(url, headers=hdrs), timeout=120) as resp:
             return resp.read()
@@ -178,31 +217,24 @@ class GcsRollingCacheFS(Operations):
         t0 = time.monotonic()
 
         def warm_one(vpath: str, meta: dict) -> None:
+            if vpath in self._headers:
+                return
             size = meta["size"]
             if size == 0:
                 self._headers[vpath] = b""
                 return
-            if size <= self.small_file_bytes:
-                data = self._fetch_range(meta["object"], 0, size - 1)
-                self._headers[vpath] = data
-            else:
-                want = min(size, self.header_bytes)
-                data = self._fetch_range(meta["object"], 0, want - 1)
-                self._headers[vpath] = data
+            want = size if size <= self.small_file_bytes else min(size, self.header_bytes)
+            self._headers[vpath] = self._fetch_range(meta, 0, want - 1)
 
         with ThreadPoolExecutor(max_workers=16) as pool:
             futs = [pool.submit(warm_one, vp, m) for vp, m in self.files.items()]
             for fut in futs:
                 fut.result()
-        print(f"[gcs-fuse] warmed metadata & safetensors headers in {time.monotonic() - t0:.2f}s", flush=True)
+        print(f"[stream-fuse] warmed metadata & safetensors headers in {time.monotonic() - t0:.2f}s", flush=True)
 
     def _evict_if_needed_locked(self, incoming_bytes: int, protect: set[str]) -> None:
         while self._cached_shards and (self._cached_bytes + incoming_bytes > self.shm_budget_bytes):
-            victim = None
-            for k in self._cached_shards:
-                if k not in protect:
-                    victim = k
-                    break
+            victim = next((k for k in self._cached_shards if k not in protect), None)
             if victim is None:
                 break
             path, sz = self._cached_shards.pop(victim)
@@ -211,20 +243,36 @@ class GcsRollingCacheFS(Operations):
                 path.unlink(missing_ok=True)
             except OSError:
                 pass
-            print(f"[gcs-fuse] evicted {victim} ({sz / 1024**3:.2f} GiB) from /dev/shm", flush=True)
+            print(f"[stream-fuse] evicted {victim} ({sz / 1024**3:.2f} GiB) from /dev/shm", flush=True)
 
-    def _download_shard_to_shm(self, vpath: str) -> Path:
-        meta = self.files[vpath]
+    def _download_shard_hf_xet(self, meta: dict, dst: Path) -> bool:
+        try:
+            os.environ["HF_XET_HIGH_PERFORMANCE"] = "1"
+            from huggingface_hub import hf_hub_download
+        except ImportError:
+            return False
+        stage = self.shm_dir / f".stage-{os.getpid()}-{threading.get_ident()}"
+        stage.mkdir(parents=True, exist_ok=True)
+        try:
+            downloaded = Path(
+                hf_hub_download(
+                    repo_id=self.repo,
+                    filename=meta["rel"],
+                    revision=self.revision,
+                    local_dir=str(stage),
+                    token=self.hf_token or None,
+                )
+            )
+            if downloaded.stat().st_size != meta["size"]:
+                return False
+            downloaded.replace(dst)
+            return True
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+
+    def _download_shard_range_curl(self, meta: dict, dst: Path) -> None:
         size = meta["size"]
-        obj = meta["object"]
-        safe_name = vpath.lstrip("/").replace("/", "__")
-        dst = self.shm_dir / safe_name
-        tmp = self.shm_dir / (safe_name + ".part")
-
-        with self._lock:
-            self._evict_if_needed_locked(size, protect={vpath})
-
-        t0 = time.monotonic()
+        tmp = dst.with_suffix(dst.suffix + ".part")
         fd = os.open(tmp, os.O_CREAT | os.O_TRUNC | os.O_RDWR, 0o600)
         try:
             os.ftruncate(fd, size)
@@ -238,7 +286,7 @@ class GcsRollingCacheFS(Operations):
                     return
                 for attempt in range(1, 5):
                     try:
-                        buf = self._fetch_range(obj, lo, hi)
+                        buf = self._fetch_range(meta, lo, hi)
                         if len(buf) != (hi - lo + 1):
                             raise IOError(f"short slice {len(buf)} != {hi - lo + 1}")
                         view = memoryview(buf)
@@ -255,8 +303,7 @@ class GcsRollingCacheFS(Operations):
                         time.sleep(attempt)
 
             with ThreadPoolExecutor(max_workers=n_slices) as pool:
-                futs = [pool.submit(fetch_slice, i) for i in range(n_slices)]
-                for fut in futs:
+                for fut in [pool.submit(fetch_slice, i) for i in range(n_slices)]:
                     fut.result()
         except Exception:
             os.close(fd)
@@ -264,8 +311,27 @@ class GcsRollingCacheFS(Operations):
             raise
         os.close(fd)
         tmp.replace(dst)
+
+    def _download_shard_to_shm(self, vpath: str) -> Path:
+        meta = self.files[vpath]
+        size = meta["size"]
+        safe_name = vpath.lstrip("/").replace("/", "__")
+        dst = self.shm_dir / safe_name
+
+        with self._lock:
+            self._evict_if_needed_locked(size, protect={vpath})
+
+        t0 = time.monotonic()
+        used = "range-curl"
+        if self.source == "hf" and self._download_shard_hf_xet(meta, dst):
+            used = "hf-xet"
+        else:
+            self._download_shard_range_curl(meta, dst)
         dt = max(0.01, time.monotonic() - t0)
-        print(f"[gcs-fuse] fetched {vpath} ({size / 1024**3:.2f} GiB) in {dt:.2f}s ({size / dt / 1024**2:.0f} MiB/s)", flush=True)
+        print(
+            f"[stream-fuse] ({used}) {vpath} ({size / 1024**3:.2f} GiB) in {dt:.2f}s ({size / dt / 1024**2:.0f} MiB/s)",
+            flush=True,
+        )
         return dst
 
     def _ensure_shard(self, vpath: str, *, trigger_prefetch: bool) -> Path:
@@ -324,8 +390,6 @@ class GcsRollingCacheFS(Operations):
                 continue
             self._prefetch_pool.submit(self._ensure_shard, nxt, trigger_prefetch=False)
 
-    # --- FUSE callbacks ---
-
     def getattr(self, path, fh=None):
         now = time.time()
         if path in self.dirs:
@@ -380,31 +444,43 @@ class GcsRollingCacheFS(Operations):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bucket", required=True)
-    ap.add_argument("--prefix", required=True)
+    ap.add_argument("--source", choices=("hf", "gcs"), required=True)
+    ap.add_argument("--repo", default="")
+    ap.add_argument("--revision", default="main")
+    ap.add_argument("--bucket", default="")
+    ap.add_argument("--prefix", default="")
     ap.add_argument("--mountpoint", required=True)
-    ap.add_argument("--shm-dir", default="/dev/shm/llms-gcs-fuse")
+    ap.add_argument("--shm-dir", default="/dev/shm/llms-stream-fuse")
     ap.add_argument("--shm-budget-gib", type=float, default=24.0)
     ap.add_argument("--header-mib", type=int, default=16)
     ap.add_argument("--small-file-mib", type=int, default=32)
     ap.add_argument("--prefetch-ahead", type=int, default=2)
     ap.add_argument("--range-workers", type=int, default=16)
+    ap.add_argument("--override", action="append", default=[], help="relpath=url override served from RAM")
     args = ap.parse_args()
 
-    token = os.environ["GCS_ACCESS_TOKEN"]
-    quota_project = os.environ.get("GCS_QUOTA_PROJECT", "")
+    overrides = {}
+    for item in args.override:
+        rel, url = item.split("=", 1)
+        overrides[rel.lstrip("/")] = url
+
     Path(args.mountpoint).mkdir(parents=True, exist_ok=True)
-    fs = GcsRollingCacheFS(
+    fs = RollingStreamFS(
+        source=args.source,
+        repo=args.repo,
+        revision=args.revision,
+        hf_token=os.environ.get("HF_TOKEN", ""),
         bucket=args.bucket,
         prefix=args.prefix,
-        token=token,
-        quota_project=quota_project,
+        gcs_token=os.environ.get("GCS_ACCESS_TOKEN", ""),
+        quota_project=os.environ.get("GCS_QUOTA_PROJECT", ""),
         shm_dir=Path(args.shm_dir),
         shm_budget_bytes=int(args.shm_budget_gib * 1024**3),
         header_bytes=args.header_mib * 1024**2,
         small_file_bytes=args.small_file_mib * 1024**2,
         prefetch_ahead=args.prefetch_ahead,
         range_workers=args.range_workers,
+        overrides=overrides,
     )
     FUSE(fs, args.mountpoint, nothreads=False, foreground=True, ro=True, allow_other=False)
 
@@ -414,56 +490,78 @@ if __name__ == "__main__":
 '''
 
 
-def remote_gcs_fuse_mount_script(
-    bucket: str,
-    prefix: str,
-    mountpoint: str,
+def remote_stream_fuse_mount_script(
     *,
+    source: str,
+    mountpoint: str,
+    repo: str = "",
+    revision: str = "main",
+    bucket: str = "",
+    prefix: str = "",
     remote_root: str = "/content/colab-llms",
     shm_budget_gib: float = DEFAULT_SHM_BUDGET_GIB,
     prefetch_ahead: int = DEFAULT_PREFETCH_AHEAD,
     range_workers: int = DEFAULT_RANGE_WORKERS,
+    overrides: dict[str, str] | None = None,
 ) -> str:
-    """Return a bash snippet that installs fusepy, mounts a GCS prefix via rolling /dev/shm FUSE, and waits for ready."""
-    norm_prefix = prefix.lstrip("/")
-    if norm_prefix and not norm_prefix.endswith("/"):
-        norm_prefix += "/"
+    """Return a bash snippet that mounts an HF repo or GCS prefix via zero-disk /dev/shm FUSE."""
     py = shlex.quote(f"{remote_root}/.venv/bin/python")
-    daemon_py = f"{remote_root}/bin/gcs-fuse-mount.py"
-    log_path = f"{remote_root}/logs/gcs-fuse-{Path(mountpoint).name}.log"
+    daemon_py = f"{remote_root}/bin/stream-fuse-mount.py"
+    log_path = f"{remote_root}/logs/stream-fuse-{Path(mountpoint).name}.log"
     shm_dir = f"{DEFAULT_SHM_CACHE_DIR}/{Path(mountpoint).name}"
+    cmd_parts = [
+        f"nohup {py} {shlex.quote(daemon_py)}",
+        f"--source {shlex.quote(source)}",
+        f"--mountpoint {shlex.quote(mountpoint)}",
+        f"--shm-dir {shlex.quote(shm_dir)}",
+        f"--shm-budget-gib {shm_budget_gib}",
+        f"--prefetch-ahead {prefetch_ahead}",
+        f"--range-workers {range_workers}",
+    ]
+    if source == "hf":
+        cmd_parts += [f"--repo {shlex.quote(repo)}", f"--revision {shlex.quote(revision or 'main')}"]
+        label = f"hf://{repo}@{revision or 'main'}"
+    else:
+        norm_prefix = prefix.lstrip("/")
+        if norm_prefix and not norm_prefix.endswith("/"):
+            norm_prefix += "/"
+        cmd_parts += [f"--bucket {shlex.quote(bucket)}", f"--prefix {shlex.quote(norm_prefix)}"]
+        label = f"gs://{bucket}/{norm_prefix}"
+    for rel, url in (overrides or {}).items():
+        cmd_parts.append(f"--override {shlex.quote(f'{rel}={url}')}")
+
     return "\n".join([
         f"mkdir -p {shlex.quote(f'{remote_root}/bin')} {shlex.quote(f'{remote_root}/logs')} {shlex.quote(mountpoint)}",
         f"fusermount -uz {shlex.quote(mountpoint)} 2>/dev/null || umount -l {shlex.quote(mountpoint)} 2>/dev/null || true",
         f"rm -rf {shlex.quote(shm_dir)}",
         f"if ! {py} -c 'import fuse' 2>/dev/null; then",
-        f"    uv pip install --python {py} fusepy >/dev/null",
+        f"    uv pip install --python {py} fusepy hf-xet >/dev/null",
         "fi",
         f"cat <<'EOF' > {shlex.quote(daemon_py)}",
-        build_gcs_fuse_daemon_script().rstrip(),
+        build_stream_fuse_daemon_script().rstrip(),
         "EOF",
         f"chmod +x {shlex.quote(daemon_py)}",
-        f"nohup {py} {shlex.quote(daemon_py)} "
-        f"--bucket {shlex.quote(bucket)} "
-        f"--prefix {shlex.quote(norm_prefix)} "
-        f"--mountpoint {shlex.quote(mountpoint)} "
-        f"--shm-dir {shlex.quote(shm_dir)} "
-        f"--shm-budget-gib {shm_budget_gib} "
-        f"--prefetch-ahead {prefetch_ahead} "
-        f"--range-workers {range_workers} "
-        f"> {shlex.quote(log_path)} 2>&1 < /dev/null &",
+        " ".join(cmd_parts) + f" > {shlex.quote(log_path)} 2>&1 < /dev/null &",
         "FUSE_PID=$!",
         "for _ in $(seq 1 60); do",
         f"    if [[ -f {shlex.quote(f'{mountpoint}/config.json')} ]]; then",
-        f"        echo \"[gcs-fuse] mounted gs://{bucket}/{norm_prefix} at {mountpoint} (pid=$FUSE_PID)\"",
+        f"        echo \"[stream-fuse] mounted {label} at {mountpoint} (pid=$FUSE_PID)\"",
         "        break",
         "    fi",
         "    if ! kill -0 \"$FUSE_PID\" 2>/dev/null; then",
         f"        cat {shlex.quote(log_path)} >&2 || true",
-        "        echo '[gcs-fuse] daemon exited unexpectedly' >&2",
+        "        echo '[stream-fuse] daemon exited unexpectedly' >&2",
         "        exit 1",
         "    fi",
         "    sleep 0.5",
         "done",
         f"[[ -f {shlex.quote(f'{mountpoint}/config.json')} ]] || {{ cat {shlex.quote(log_path)} >&2 || true; exit 1; }}",
     ])
+
+
+# Backwards-compatible aliases
+build_gcs_fuse_daemon_script = build_stream_fuse_daemon_script
+
+
+def remote_gcs_fuse_mount_script(bucket: str, prefix: str, mountpoint: str, **kwargs) -> str:
+    return remote_stream_fuse_mount_script(source="gcs", bucket=bucket, prefix=prefix, mountpoint=mountpoint, **kwargs)

@@ -1,44 +1,45 @@
-"""Unit tests for zero-disk GCS FUSE rolling /dev/shm streaming loader."""
+"""Unit tests for source-agnostic zero-disk FUSE streaming loader (HF + GCS)."""
 
-from pathlib import Path
 import unittest
 
 from llms.colab.catalog import load_catalog
 from llms.colab.engines import model_prepare_script
-from llms.colab.gcs_fuse import build_gcs_fuse_daemon_script, remote_gcs_fuse_mount_script
+from llms.colab.gcs_fuse import build_stream_fuse_daemon_script, remote_stream_fuse_mount_script
 from llms.colab.planner import Selection, plan_provision
 
 
-class TestGcsFuseStreaming(unittest.TestCase):
+class TestStreamFuse(unittest.TestCase):
     def test_daemon_script_compiles_cleanly(self):
-        src = build_gcs_fuse_daemon_script()
-        compile(src, "gcs-fuse-mount.py", "exec")
-        self.assertIn("GcsRollingCacheFS", src)
+        src = build_stream_fuse_daemon_script()
+        compile(src, "stream-fuse-mount.py", "exec")
+        self.assertIn("RollingStreamFS", src)
+        self.assertIn("_download_shard_hf_xet", src)
+        self.assertIn("_download_shard_range_curl", src)
         self.assertIn("os.pwrite", src)
-        self.assertIn("_schedule_prefetch_locked", src)
-        self.assertIn("_evict_if_needed_locked", src)
 
-    def test_mount_script_and_model_prepare_integration(self):
-        script = remote_gcs_fuse_mount_script(
-            "ortus-nova-colab-cache-us",
-            "models/MikeRoz--GLM-5.3-Flash-Uncensored-4.05bpw-h6-exl3/",
-            "/content/colab-llms/models/glm-5.3-flash",
-        )
-        self.assertIn("fusepy", script)
-        self.assertIn("gcs-fuse-mount.py", script)
-        self.assertIn("--shm-budget-gib", script)
-
+    def test_hf_direct_to_ram_stream_needs_no_gcs(self):
         cat = load_catalog()
         plan = plan_provision(cat, [Selection(model="glm", engine="exllamav3", ctx=524288, parallel=4)])
         prep = model_prepare_script(
             plan.targets[0],
             remote_root=plan.remote_root,
-            gcs_bucket="ortus-nova-colab-cache-us",
+            gcs_bucket=None,
             gcs_stream=True,
         )
-        self.assertIn("gcs-fuse-mount.py", prep)
-        self.assertIn("MikeRoz--GLM-5.3-Flash-Uncensored-4.05bpw-h6-exl3/", prep)
+        self.assertIn("stream-fuse-mount.py", prep)
+        self.assertIn("--source hf", prep)
+        self.assertIn("MikeRoz/GLM-5.3-Flash-Uncensored-4.05bpw-h6-exl3", prep)
         self.assertNotIn("snapshot_download", prep)
+
+    def test_gcs_stream_and_override_file(self):
+        script = remote_stream_fuse_mount_script(
+            source="hf",
+            repo="benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw",
+            mountpoint="/content/colab-llms/models/nemochonk-flash",
+            overrides={"tokenizer.json": "https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw/resolve/main/tokenizer.json"},
+        )
+        self.assertIn("--override", script)
+        self.assertIn("tokenizer.json=", script)
 
 
 if __name__ == "__main__":

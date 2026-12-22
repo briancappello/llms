@@ -7,7 +7,7 @@ import urllib.parse
 from ..errors import ManagerError
 from .catalog import EngineSpec, HardwareSpec
 from .gcs import GCS_JSON_API, model_gcs_prefix, remote_gcs_pull_script
-from .gcs_fuse import remote_gcs_fuse_mount_script
+from .gcs_fuse import remote_stream_fuse_mount_script
 from .planner import ResolvedTarget
 
 
@@ -363,11 +363,20 @@ def model_prepare_script(
             f"printf '{{\"model\": \"%s\"}}\\n' {shlex.quote(target.entry_name)} > {shlex.quote(f'{models_dir}/mock.json')}",
         ])
 
-    if gcs_stream and gcs_bucket and target.variant.format == "exl3" and target.variant.repo:
-        return remote_gcs_fuse_mount_script(
-            gcs_bucket,
-            model_gcs_prefix(target.variant.repo),
-            models_dir,
+    if gcs_stream and target.variant.format == "exl3" and target.variant.repo:
+        if gcs_bucket:
+            return remote_stream_fuse_mount_script(
+                source="gcs",
+                bucket=gcs_bucket,
+                prefix=model_gcs_prefix(target.variant.repo),
+                mountpoint=models_dir,
+                remote_root=remote_root,
+            )
+        return remote_stream_fuse_mount_script(
+            source="hf",
+            repo=target.variant.repo,
+            revision=target.variant.revision or "main",
+            mountpoint=models_dir,
             remote_root=remote_root,
         )
 
