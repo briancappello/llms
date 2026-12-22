@@ -128,6 +128,26 @@ and runs `colab stop -s g4`:
 bin/colab-g4 down -s g4
 ```
 
+## Measured Colab G4 Benchmark Results (`4×512K Q8 KV`)
+
+Measured on a live Google Colab G4 runtime (NVIDIA RTX PRO 6000 Blackwell, 95.6 GiB
+VRAM `sm_120`, 24-core / 48-thread AMD EPYC 9B45, 176.9 GiB RAM, 236 GiB `/content`
+disk) with `exllamav3 1.7.5+cu132`, `tabbyAPI`, Q8 KV cache, sparse KV system-RAM
+offload (`sparse_kv_sysmem_layers=999`), 23 physical CPU MoE threads, and direct-from-HF
+`--stream` FUSE loading:
+
+| Model | Variant | Tuned Config (`4×512K`) | Load Time (`--stream`) | Prefill (`8K / 16K / 32K / 64K`) | `betterbench --quick` C=1 Median | Concurrency Agg (`C=1 / 2 / 4 / 8`) | Report |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **GLM-5.3-Flash** (320B-A18B) | `exl3:4bpw-ablit` (153.8 GiB) | `split=140`, `mtp=3`, `dyn=0.35`, `dmr=12`, `chunk=4096` | ~5m (0 disk) | `1,709 / 2,065 / 2,250 / 2,382 t/s` | `64.5 t/s` (`code: 62.8`, `file_edit: 67.0`, `json: 72.9`, `summ: 76.8`) | `58.1 / 67.4 / 78.7 / 79.7 t/s` (peak coding C=4: `97.2` wall / `113.3 t/s` sum) | [JSON](../results/betterbench/glm-5.3-flash-4x512k-tuned.json) · [HTML](../results/betterbench/glm-5.3-flash-4x512k-tuned.html) |
+| **NemoChonk-Flash** (422B-A24B) | `exl3:3.5bpw` (184.0 GiB) | `split=372`, `mtp=5`, `dyn=0.25`, `dmr=12`, Tekken tokenizer/template overrides | `620.5s` (0 disk) | `1,757 / 2,129 / 2,340 / 2,458 t/s` | `48.3 t/s` (`code: 46.6`, `file_edit: 57.6`, `json: 59.8`, `math: 60.3`) | `44.7 / 53.1 / 67.5 / 67.1 t/s` (peak coding C=4: `98.4` wall / `119.5 t/s` sum) | [JSON](../results/betterbench/nemochonk-flash-4x512k-tuned.json) · [HTML](../results/betterbench/nemochonk-flash-4x512k-tuned.html) |
+| **DeepSeek-V4.1-Flash** (rev 1214) | `exl3:2.9bpw-ablit` (198.3 GiB core + 189.1 GiB FP8 Engram) | `split=248`, `EXL3_SKIP_ENGRAM_COPY=1`, Engram disk symlinks | `340.7s` (peak `1,709 MiB/s`) | **~73–85 t/s** cold (disk-IOPS bound) | Warm `C=1: 67–73 t/s` | Warm `C=4: 80–96 t/s` | Not recommended on Colab G4 (see below) |
+
+### Key Tuning & Platform Findings
+
+- **Physical CPU MoE threads (`23` vs `32`):** Allocating 32 CPU MoE threads on a 24-core host creates 8 SMT stragglers and starves the CUDA dispatch thread; keeping `23` physical cores (`cpu_moe_threads=23`) with full MTP LM head (`sparse_draft_head=0`) gives the highest single-stream and concurrent throughput.
+- **MTP concurrency gating (`draft_max_rows=12`):** Allows MTP drafting to stay active across 4 concurrent agentic sessions (`4 × (1 + 2–3)` rows) instead of shutting off at `C≥2`.
+- **DeepSeek-V4.1-Flash Engram disk wall on Colab G4:** DeepSeek-V4.1-Flash's 189.1 GiB external FP8 Engram table requires high random-4KB read IOPS (`pread` per token on cold prompts). Colab's `/content` network-backed overlay disk tops out at ~1,700 random-4KB IOPS (~7 MiB/s), throttling cold prefill to `~73–85 t/s` despite fast warm decode (`67–73 t/s`). DeepSeek-V4.1-Flash requires local NVMe SSDs (100K+ IOPS) or ≥384 GiB host RAM for practical long-context prefill and is therefore not recommended on Colab G4.
+
 ## Local Container E2E Verification
 
 ```bash
