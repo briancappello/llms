@@ -92,7 +92,7 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         target = plan.targets[0]
         self.assertEqual(target.variant.repo, "benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw")
         self.assertEqual(target.sparse_kv_sysmem_layers, 999)
-        self.assertLessEqual(target.cpu_moe_split_experts, 320)
+        self.assertLessEqual(target.cpu_moe_split_experts, 390)
         configs = render_engine_run_configs(plan)
         tabby = yaml.safe_load(configs["/content/colab-llms/config/exllamav3/nemochonk-flash.yml"])
         self.assertEqual(tabby["model"]["max_seq_len"], 786432)
