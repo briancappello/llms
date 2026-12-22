@@ -325,10 +325,23 @@ def provision(
         f"glibc {hardware.glibc_version or '?'}, CUDA {hardware.cuda_version or '?'}"
     )
 
+    plan_hw = hardware
+    if options.gcs_stream:
+        plan_hw = HardwareSpec(
+            name=hardware.name,
+            gpu_name=hardware.gpu_name,
+            compute_capability=hardware.compute_capability,
+            vram_gib=hardware.vram_gib,
+            ram_gib=hardware.ram_gib,
+            disk_free_gib=max(hardware.disk_free_gib, 1024.0),
+            glibc_version=hardware.glibc_version,
+            cuda_version=hardware.cuda_version,
+            os_release=hardware.os_release,
+        )
     plan = plan_provision(
         catalog,
         selections,
-        hardware=hardware,
+        hardware=plan_hw,
         remote_root=options.remote_root,
         remote_port=options.remote_port,
         default_engine=default_engine,
