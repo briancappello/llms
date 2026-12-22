@@ -220,10 +220,10 @@
           "revision": "main",
           "engines": ["exllamav3"],
           "disk_gib": 184.1,
-          "non_expert_gib": 34.0,
+          "non_expert_gib": 31.0,
           "min_vram_gib": 60.0,
           "total_mem_gib": 192.0,
-          "cpu_moe_split_experts": 384,
+          "cpu_moe_split_experts": 372,
           "has_mtp": true,
           "abliterated": false,
           "env": {
