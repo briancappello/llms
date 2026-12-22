@@ -20,11 +20,12 @@ from pathlib import Path
 import shlex
 
 DEFAULT_SHM_CACHE_DIR = "/dev/shm/llms-stream-fuse"
-DEFAULT_SHM_BUDGET_GIB = 24.0
+DEFAULT_SHM_BUDGET_GIB = 16.0
 DEFAULT_HEADER_PREFETCH_BYTES = 16 * 1024 * 1024
 DEFAULT_SMALL_FILE_BYTES = 32 * 1024 * 1024
 DEFAULT_PREFETCH_AHEAD = 2
 DEFAULT_RANGE_WORKERS = 16
+DEFAULT_IDLE_EVICT_SECONDS = 45.0
 
 
 def build_stream_fuse_daemon_script() -> str:
@@ -71,6 +72,7 @@ class RollingStreamFS(Operations):
         small_file_bytes: int,
         prefetch_ahead: int,
         range_workers: int,
+        idle_evict_seconds: float = 45.0,
         overrides: dict[str, str] | None = None,
     ):
         self.source = source
@@ -90,6 +92,7 @@ class RollingStreamFS(Operations):
         self.small_file_bytes = small_file_bytes
         self.prefetch_ahead = max(0, prefetch_ahead)
         self.range_workers = max(1, range_workers)
+        self.idle_evict_seconds = max(0.0, idle_evict_seconds)
         self.overrides = overrides or {}
         self.curl = shutil.which("curl")
 
@@ -102,12 +105,15 @@ class RollingStreamFS(Operations):
         self._in_flight: dict[str, threading.Event] = {}
         self._in_flight_err: dict[str, Exception] = {}
         self._headers: dict[str, bytes] = {}
-        self._cached_shards: OrderedDict[str, tuple[Path, int]] = OrderedDict()
+        self._cached_shards: OrderedDict[str, dict] = OrderedDict()
         self._cached_bytes = 0
         self._prefetch_pool = ThreadPoolExecutor(max_workers=max(1, self.prefetch_ahead + 1))
 
         self._load_manifest()
         self._warm_metadata_and_headers()
+        if self.idle_evict_seconds > 0:
+            reaper = threading.Thread(target=self._idle_reaper_loop, daemon=True)
+            reaper.start()
 
     def _auth_headers(self) -> dict[str, str]:
         if self.source == "gcs":
@@ -232,18 +238,45 @@ class RollingStreamFS(Operations):
                 fut.result()
         print(f"[stream-fuse] warmed metadata & safetensors headers in {time.monotonic() - t0:.2f}s", flush=True)
 
+    def _close_entry_if_idle_locked(self, entry: dict) -> None:
+        if entry["evicted"] and entry["readers"] == 0 and entry["fd"] is not None:
+            fd = entry["fd"]
+            entry["fd"] = None
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def _evict_entry_locked(self, victim: str, reason: str = "budget") -> None:
+        entry = self._cached_shards.pop(victim)
+        sz = entry["size"]
+        self._cached_bytes -= sz
+        entry["evicted"] = True
+        try:
+            entry["path"].unlink(missing_ok=True)
+        except OSError:
+            pass
+        self._close_entry_if_idle_locked(entry)
+        print(f"[stream-fuse] evicted ({reason}) {victim} ({sz / 1024**3:.2f} GiB) from /dev/shm", flush=True)
+
     def _evict_if_needed_locked(self, incoming_bytes: int, protect: set[str]) -> None:
         while self._cached_shards and (self._cached_bytes + incoming_bytes > self.shm_budget_bytes):
             victim = next((k for k in self._cached_shards if k not in protect), None)
             if victim is None:
                 break
-            path, sz = self._cached_shards.pop(victim)
-            self._cached_bytes -= sz
-            try:
-                path.unlink(missing_ok=True)
-            except OSError:
-                pass
-            print(f"[stream-fuse] evicted {victim} ({sz / 1024**3:.2f} GiB) from /dev/shm", flush=True)
+            self._evict_entry_locked(victim, reason="budget")
+
+    def _idle_reaper_loop(self) -> None:
+        while True:
+            time.sleep(min(15.0, max(5.0, self.idle_evict_seconds / 3.0)))
+            now = time.monotonic()
+            with self._lock:
+                stale = [
+                    vp for vp, ent in self._cached_shards.items()
+                    if ent["readers"] == 0 and ent["was_read"] and (now - ent["last_access"]) >= self.idle_evict_seconds
+                ]
+                for vp in stale:
+                    self._evict_entry_locked(vp, reason="idle")
 
     def _download_shard_hf_xet(self, meta: dict, dst: Path) -> bool:
         try:
@@ -260,6 +293,7 @@ class RollingStreamFS(Operations):
                     filename=meta["rel"],
                     revision=self.revision,
                     local_dir=str(stage),
+                    cache_dir=str(stage / ".hub-cache"),
                     token=self.hf_token or None,
                 )
             )
@@ -334,14 +368,18 @@ class RollingStreamFS(Operations):
         )
         return dst
 
-    def _ensure_shard(self, vpath: str, *, trigger_prefetch: bool) -> Path:
+    def _acquire_shard_entry(self, vpath: str, *, trigger_prefetch: bool, for_read: bool = False) -> dict:
         with self._lock:
             if vpath in self._cached_shards:
-                path, _ = self._cached_shards[vpath]
+                entry = self._cached_shards[vpath]
                 self._cached_shards.move_to_end(vpath)
+                entry["last_access"] = time.monotonic()
+                if for_read:
+                    entry["was_read"] = True
+                    entry["readers"] += 1
                 if trigger_prefetch:
                     self._schedule_prefetch_locked(vpath)
-                return path
+                return entry
             ev = self._in_flight.get(vpath)
             if ev is None:
                 ev = threading.Event()
@@ -354,9 +392,19 @@ class RollingStreamFS(Operations):
         if owner:
             try:
                 path = self._download_shard_to_shm(vpath)
+                fd = os.open(path, os.O_RDONLY)
                 with self._lock:
                     sz = self.files[vpath]["size"]
-                    self._cached_shards[vpath] = (path, sz)
+                    entry = {
+                        "path": path,
+                        "fd": fd,
+                        "size": sz,
+                        "readers": 1 if for_read else 0,
+                        "was_read": for_read,
+                        "last_access": time.monotonic(),
+                        "evicted": False,
+                    }
+                    self._cached_shards[vpath] = entry
                     self._cached_bytes += sz
                     if trigger_prefetch:
                         self._schedule_prefetch_locked(vpath)
@@ -368,7 +416,7 @@ class RollingStreamFS(Operations):
                 with self._lock:
                     self._in_flight.pop(vpath, None)
                     ev.set()
-            return path
+            return entry
 
         ev.wait()
         with self._lock:
@@ -376,10 +424,14 @@ class RollingStreamFS(Operations):
             if err is not None:
                 raise err
             if vpath in self._cached_shards:
-                path, _ = self._cached_shards[vpath]
+                entry = self._cached_shards[vpath]
                 self._cached_shards.move_to_end(vpath)
-                return path
-        return self._ensure_shard(vpath, trigger_prefetch=trigger_prefetch)
+                entry["last_access"] = time.monotonic()
+                if for_read:
+                    entry["was_read"] = True
+                    entry["readers"] += 1
+                return entry
+        return self._acquire_shard_entry(vpath, trigger_prefetch=trigger_prefetch, for_read=for_read)
 
     def _schedule_prefetch_locked(self, current_vpath: str) -> None:
         if self.prefetch_ahead <= 0 or current_vpath not in self.shard_order:
@@ -388,7 +440,7 @@ class RollingStreamFS(Operations):
         for nxt in self.shard_order[idx + 1 : idx + 1 + self.prefetch_ahead]:
             if nxt in self._cached_shards or nxt in self._in_flight:
                 continue
-            self._prefetch_pool.submit(self._ensure_shard, nxt, trigger_prefetch=False)
+            self._prefetch_pool.submit(self._acquire_shard_entry, nxt, trigger_prefetch=False, for_read=False)
 
     def getattr(self, path, fh=None):
         now = time.time()
@@ -436,10 +488,14 @@ class RollingStreamFS(Operations):
         hdr = self._headers.get(path)
         if hdr is not None and end <= len(hdr):
             return hdr[offset:end]
-        shard_path = self._ensure_shard(path, trigger_prefetch=True)
-        with shard_path.open("rb") as fp:
-            fp.seek(offset)
-            return fp.read(end - offset)
+        entry = self._acquire_shard_entry(path, trigger_prefetch=True, for_read=True)
+        try:
+            return os.pread(entry["fd"], end - offset, offset)
+        finally:
+            with self._lock:
+                entry["readers"] -= 1
+                entry["last_access"] = time.monotonic()
+                self._close_entry_if_idle_locked(entry)
 
 
 def main():
@@ -451,11 +507,12 @@ def main():
     ap.add_argument("--prefix", default="")
     ap.add_argument("--mountpoint", required=True)
     ap.add_argument("--shm-dir", default="/dev/shm/llms-stream-fuse")
-    ap.add_argument("--shm-budget-gib", type=float, default=24.0)
+    ap.add_argument("--shm-budget-gib", type=float, default=16.0)
     ap.add_argument("--header-mib", type=int, default=16)
     ap.add_argument("--small-file-mib", type=int, default=32)
     ap.add_argument("--prefetch-ahead", type=int, default=2)
     ap.add_argument("--range-workers", type=int, default=16)
+    ap.add_argument("--idle-evict-seconds", type=float, default=45.0)
     ap.add_argument("--override", action="append", default=[], help="relpath=url override served from RAM")
     args = ap.parse_args()
 
@@ -480,6 +537,7 @@ def main():
         small_file_bytes=args.small_file_mib * 1024**2,
         prefetch_ahead=args.prefetch_ahead,
         range_workers=args.range_workers,
+        idle_evict_seconds=args.idle_evict_seconds,
         overrides=overrides,
     )
     FUSE(fs, args.mountpoint, nothreads=False, foreground=True, ro=True, allow_other=False)

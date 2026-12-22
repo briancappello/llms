@@ -16,6 +16,9 @@ class TestStreamFuse(unittest.TestCase):
         self.assertIn("_download_shard_hf_xet", src)
         self.assertIn("_download_shard_range_curl", src)
         self.assertIn("os.pwrite", src)
+        self.assertIn("os.pread", src)
+        self.assertIn("_idle_reaper_loop", src)
+        self.assertIn("cache_dir=str(stage / \".hub-cache\")", src)
 
     def test_hf_direct_to_ram_stream_needs_no_gcs(self):
         cat = load_catalog()
