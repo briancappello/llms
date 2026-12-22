@@ -1,10 +1,12 @@
 """Pluggable remote transports for Colab G4 and local SSH/container targets."""
 
+import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -48,6 +50,27 @@ def _colab_api_json(
         raise ManagerError(f"Colab Public API {method} {url} failed (HTTP {exc.code}): {detail}") from exc
     except (OSError, ValueError, urllib.error.URLError) as exc:
         raise ManagerError(f"Colab Public API {method} {url} failed: {exc}") from exc
+
+
+def _extract_runtime_endpoint(runtime: dict) -> tuple[str | None, dict]:
+    conn = runtime.get("connectionInfo") or {}
+    endpoint = runtime.get("endpoint") or conn.get("endpoint")
+    token = conn.get("token") or ""
+    if not endpoint and token.count(".") == 2:
+        try:
+            payload_b64 = token.split(".")[1]
+            payload_b64 += "=" * (-len(payload_b64) % 4)
+            claims = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
+            endpoint = claims.get("aud")
+        except Exception:
+            endpoint = None
+    if not endpoint and conn.get("url"):
+        m = re.search(r"https?://\d+-(.+?)-[a-z]\.", str(conn["url"]))
+        if m:
+            endpoint = m.group(1)
+    if not endpoint and runtime.get("name"):
+        endpoint = str(runtime["name"]).removeprefix("runtimes/")
+    return endpoint, conn
 
 
 def provision_colab_runtime(
@@ -98,29 +121,36 @@ def provision_colab_runtime(
     if op.get("error"):
         raise ManagerError(f"Colab Public API runtime provisioning error: {op['error']}")
     runtime = op.get("response") or {}
-    endpoint = runtime.get("endpoint")
+    endpoint, conn = _extract_runtime_endpoint(runtime)
     runtime_name = runtime.get("name") or f"runtimes/{runtime_id}"
     if not endpoint:
         raise ManagerError(f"Colab Public API runtime lacked endpoint: {runtime!r}")
 
     sessions_path = Path(sessions_path)
     sessions_path.parent.mkdir(parents=True, exist_ok=True)
-    store = {"sessions": {}}
+    store: dict = {}
     if sessions_path.is_file():
         try:
             loaded = json.loads(sessions_path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 store = loaded
-                store.setdefault("sessions", {})
         except ValueError:
             pass
-    store["sessions"][session_name] = {
+    mapped_shape = "HIGH_RAM" if shape == "SHAPE_HIGHMEM" else "STANDARD"
+    store[session_name] = {
         "name": session_name,
+        "token": conn.get("token") or "",
+        "url": conn.get("url") or "",
         "endpoint": endpoint,
-        "runtime_name": runtime_name,
+        "token_expires_at": conn.get("expireTime"),
+        "variant": "GPU",
         "accelerator": gpu.upper(),
-        "variant": "gpu",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "machine_shape": mapped_shape,
+        "runtime_name": runtime_name,
+        "kernel_id": None,
+        "session_id": None,
+        "last_execution": None,
+        "running": None,
     }
     sessions_path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
     return {
@@ -128,6 +158,7 @@ def provision_colab_runtime(
         "endpoint": endpoint,
         "runtime_name": runtime_name,
         "accelerator": gpu.upper(),
+        "url": conn.get("url") or "",
     }
 
 
@@ -380,7 +411,7 @@ class ColabTransport(Transport):
             data = json.loads(self.sessions_path.read_text(encoding="utf-8"))
         except ValueError:
             return None
-        entry = (data.get("sessions") or {}).get(self.session)
+        entry = data.get(self.session) or (data.get("sessions") or {}).get(self.session)
         return entry.get("runtime_name") if isinstance(entry, dict) else None
 
     def session_exists(self) -> bool:

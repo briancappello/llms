@@ -191,6 +191,7 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             sessions_file = Path(td) / "sessions.json"
             calls = []
+            jwt_payload = "eyJhdWQiOiJncHUtZzQtcy11c2U1YTItem95eiJ9"
 
             def fake_open(req, timeout=45):
                 calls.append((req.get_method(), req.full_url, req.get_header("X-goog-user-project")))
@@ -202,7 +203,11 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
                         "done": True,
                         "response": {
                             "name": "runtimes/r-abc",
-                            "endpoint": "gpu-g4-s-use5a2-xyz",
+                            "connectionInfo": {
+                                "token": f"hdr.{jwt_payload}.sig",
+                                "expireTime": "2026-12-22T13:55:29Z",
+                                "url": "https://8080-gpu-g4-s-use5a2-zoyz-c.us-east5.prod.r.colab.dev",
+                            },
                         },
                     }))
                 if req.get_method() == "DELETE":
@@ -217,11 +222,12 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
                 sessions_path=sessions_file,
                 opener=fake_open,
             )
-            self.assertEqual(info["endpoint"], "gpu-g4-s-use5a2-xyz")
+            self.assertEqual(info["endpoint"], "gpu-g4-s-use5a2-zoyz")
             self.assertEqual(info["runtime_name"], "runtimes/r-abc")
             saved = json.loads(sessions_file.read_text(encoding="utf-8"))
-            self.assertEqual(saved["sessions"]["g4"]["endpoint"], "gpu-g4-s-use5a2-xyz")
-            self.assertEqual(saved["sessions"]["g4"]["runtime_name"], "runtimes/r-abc")
+            self.assertEqual(saved["g4"]["endpoint"], "gpu-g4-s-use5a2-zoyz")
+            self.assertEqual(saved["g4"]["runtime_name"], "runtimes/r-abc")
+            self.assertEqual(saved["g4"]["url"], "https://8080-gpu-g4-s-use5a2-zoyz-c.us-east5.prod.r.colab.dev")
 
             delete_colab_runtime("tok", "runtimes/r-abc", quota_project="ortus-nova-colab-cache", opener=fake_open)
             self.assertEqual(calls[-1][0], "DELETE")
@@ -241,7 +247,14 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
                 called.append(req.get_method())
                 return _FakeResp(json.dumps({
                     "done": True,
-                    "response": {"name": "runtimes/r-1", "endpoint": "gpu-g4-ep"},
+                    "response": {
+                        "name": "runtimes/r-1",
+                        "connectionInfo": {
+                            "token": "tok",
+                            "expireTime": "2026-12-22T13:55:29Z",
+                            "url": "https://8080-gpu-g4-ep-c.us-east5.prod.r.colab.dev",
+                        },
+                    },
                 }))
 
             tr = ColabTransport(
@@ -256,7 +269,7 @@ class ColabGcsAndPublicApiTests(unittest.TestCase):
             )
             tr.ensure_instance()
             self.assertEqual(called, ["POST"])
-            self.assertEqual(json.loads(sessions_file.read_text())["sessions"]["g4"]["endpoint"], "gpu-g4-ep")
+            self.assertEqual(json.loads(sessions_file.read_text())["g4"]["endpoint"], "gpu-g4-ep")
 
 
 if __name__ == "__main__":
