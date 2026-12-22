@@ -61,6 +61,7 @@ class ProvisionOptions:
     gcs_bucket: str | None = None
     gcp_quota_project: str | None = None
     gcs_sync_after_pull: bool = False
+    gcs_stream: bool = False
     no_build: bool = False
     save_artifacts: bool = False
     force: bool = False
@@ -225,6 +226,14 @@ def bootstrap_base(
 
     swap_bin = _detect_local_linux_binary(local_swap_binary, "llama-swap")
     if swap_bin and swap_bin.is_file():
+        # Stop any running llama-swap before replacing its binary so /proc/<pid>/exe doesn't become '(deleted)'.
+        transport.exec(
+            f"if [[ -x {shlex.quote(f'{remote_root}/.venv/bin/llms')} ]]; then "
+            f"{shlex.quote(f'{remote_root}/.venv/bin/llms')} --config-dir {shlex.quote(f'{remote_root}/config/llms')} stop || true; fi; "
+            f"pkill -f {shlex.quote(f'{remote_root}/bin/llama-swap')} || true",
+            check=False,
+            timeout=30,
+        )
         log(f"[bootstrap] uploading local llama-swap binary ({swap_bin})")
         transport.upload_file(swap_bin, f"{remote_root}/bin/llama-swap", mode=0o755)
 
@@ -432,6 +441,7 @@ def provision(
                 target,
                 remote_root=options.remote_root,
                 gcs_bucket=options.gcs_bucket,
+                gcs_stream=options.gcs_stream,
             ),
             env=model_env or None,
             timeout=7200,

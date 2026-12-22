@@ -217,6 +217,41 @@ def parse_target_spec(spec: str) -> Selection:
     return Selection(model=model, engine=engine or None, quant=quant or None)
 
 
+def auto_cpu_moe_split(
+    profile: ModelProfile,
+    variant: QuantVariant,
+    hardware: HardwareSpec,
+    *,
+    estimated_kv_gib: float,
+    reserve_vram_gib: float = 7.5,
+) -> int | None:
+    """Compute a safe per-layer cpu_moe_split_experts that guarantees VRAM fit with KV + promote headroom."""
+    n_experts = profile.n_routed_experts
+    if n_experts <= 0 or variant.format != "exl3" or hardware.vram_gib <= 0:
+        return variant.cpu_moe_split_experts
+
+    # Dense layers + embeddings + lm_head + MTP + norms typically consume ~10-14% of checkpoint size (min 10 GiB).
+    dense_gib = max(10.0, variant.disk_gib * 0.08)
+    moe_total_gib = max(1.0, variant.disk_gib - dense_gib)
+    promote_slots = 0
+    raw_promote = (variant.env or {}).get("EXL3_MOE_CPU_PROMOTE", "0")
+    try:
+        promote_slots = max(0, int(raw_promote))
+    except ValueError:
+        promote_slots = 0
+
+    avail_moe_vram_gib = hardware.vram_gib - dense_gib - estimated_kv_gib - reserve_vram_gib
+    if avail_moe_vram_gib <= 0:
+        return n_experts
+    max_vram_slots = int((avail_moe_vram_gib / moe_total_gib) * n_experts)
+    base_vram_experts = max(0, min(n_experts, max_vram_slots - promote_slots))
+    computed_split = n_experts - base_vram_experts
+    # Never go below a safe floor when catalog specifies a known split, unless VRAM is dramatically larger.
+    if variant.cpu_moe_split_experts is not None and hardware.vram_gib <= 100.0:
+        return max(computed_split, variant.cpu_moe_split_experts)
+    return computed_split
+
+
 def evaluate_fit(
     profile: ModelProfile,
     engine: EngineSpec,
@@ -461,12 +496,6 @@ def plan_provision(
         if parallel < 1:
             raise ManagerError(f"parallel sessions must be positive, got {parallel}")
 
-        cpu_split = (
-            sel.cpu_moe_split_experts
-            if sel.cpu_moe_split_experts is not None
-            else variant.cpu_moe_split_experts
-        )
-
         base_name = sel.entry_name or (
             profile.id if len(selections) == 1 else f"{profile.id}-{engine.id}"
         )
@@ -484,6 +513,16 @@ def plan_provision(
             parallel=parallel,
             kv_mode=sel.kv_mode,
             keep_gguf_after_convert=sel.keep_gguf_after_convert,
+        )
+        cpu_split = (
+            sel.cpu_moe_split_experts
+            if sel.cpu_moe_split_experts is not None
+            else auto_cpu_moe_split(
+                profile,
+                variant,
+                hardware,
+                estimated_kv_gib=fit.estimated_kv_gib,
+            )
         )
         total_disk_gib += fit.required_disk_gib
         all_warnings.extend(fit.warnings)

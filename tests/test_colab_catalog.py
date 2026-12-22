@@ -59,13 +59,13 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertEqual(t1.variant.repo, "MikeRoz/GLM-5.3-Flash-Uncensored-4.05bpw-h6-exl3")
         self.assertEqual(t1.parallel, 4)
         self.assertEqual(t1.ctx, 1048576)
-        self.assertEqual(t1.cpu_moe_split_experts, 173)
+        self.assertGreaterEqual(t1.cpu_moe_split_experts, 173)
 
         tabby = build_tabby_config(plan_1m.remote_root, t1)
         self.assertEqual(tabby["model"]["max_seq_len"], 1048576)
         self.assertEqual(tabby["model"]["cache_size"], 4194304)
         self.assertEqual(tabby["model"]["max_batch_size"], 4)
-        self.assertEqual(tabby["model"]["cpu_moe_split_experts"], 173)
+        self.assertEqual(tabby["model"]["cpu_moe_split_experts"], t1.cpu_moe_split_experts)
         self.assertTrue(tabby["model"]["cpu_moe_pinned_arena"])
         self.assertEqual(tabby["draft_model"]["draft_mode"], "mtp")
         self.assertEqual(tabby["draft_model"]["hybrid_draft_tokens"], 16)
@@ -73,6 +73,7 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
 
         plan_768 = plan_provision(self.catalog, [Selection(model="glm", engine="exllamav3", ctx=786432, parallel=4)])
         self.assertTrue(plan_768.ok)
+        self.assertLess(plan_768.targets[0].cpu_moe_split_experts, t1.cpu_moe_split_experts)
         tabby_768 = build_tabby_config(plan_768.remote_root, plan_768.targets[0])
         self.assertEqual(tabby_768["model"]["max_seq_len"], 786432)
         self.assertEqual(tabby_768["model"]["cache_size"], 3145728)
@@ -86,12 +87,12 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertTrue(plan.ok)
         target = plan.targets[0]
         self.assertEqual(target.variant.repo, "benoitc42/nemochonk-flash-422b-exl3-mul1-3.5bpw")
-        self.assertEqual(target.cpu_moe_split_experts, 332)
+        self.assertGreaterEqual(target.cpu_moe_split_experts, 332)
         configs = render_engine_run_configs(plan)
         tabby = yaml.safe_load(configs["/content/colab-llms/config/exllamav3/nemochonk-flash.yml"])
         self.assertEqual(tabby["model"]["max_seq_len"], 786432)
         self.assertEqual(tabby["model"]["cache_size"], 3145728)
-        self.assertEqual(tabby["model"]["cpu_moe_split_experts"], 332)
+        self.assertEqual(tabby["model"]["cpu_moe_split_experts"], target.cpu_moe_split_experts)
         self.assertEqual(tabby["draft_model"]["draft_mode"], "mtp")
 
     def test_glm53_on_basalt_warns_single_slot_and_glibc_on_ubuntu2204(self):

@@ -7,6 +7,7 @@ import urllib.parse
 from ..errors import ManagerError
 from .catalog import EngineSpec, HardwareSpec
 from .gcs import GCS_JSON_API, model_gcs_prefix, remote_gcs_pull_script
+from .gcs_fuse import remote_gcs_fuse_mount_script
 from .planner import ResolvedTarget
 
 
@@ -352,6 +353,7 @@ def model_prepare_script(
     remote_root: str,
     gcs_bucket: str | None = None,
     gcs_workers: int = 24,
+    gcs_stream: bool = False,
 ) -> str:
     """Return a bash script that acquires (and if needed converts) the target's weights."""
     models_dir = f"{remote_root}/models/{target.entry_name}"
@@ -360,6 +362,14 @@ def model_prepare_script(
             f"mkdir -p {shlex.quote(models_dir)}",
             f"printf '{{\"model\": \"%s\"}}\\n' {shlex.quote(target.entry_name)} > {shlex.quote(f'{models_dir}/mock.json')}",
         ])
+
+    if gcs_stream and gcs_bucket and target.variant.format == "exl3" and target.variant.repo:
+        return remote_gcs_fuse_mount_script(
+            gcs_bucket,
+            model_gcs_prefix(target.variant.repo),
+            models_dir,
+            remote_root=remote_root,
+        )
 
     repo = shlex.quote(target.variant.repo)
     rev = shlex.quote(target.variant.revision or "main")
