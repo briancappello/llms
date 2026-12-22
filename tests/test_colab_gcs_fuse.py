@@ -63,6 +63,15 @@ class TestStreamFuse(unittest.TestCase):
         self.assertIn("[INST]", decoded)
         self.assertIn("eos_token", decoded)
 
+    def test_deepseek_stream_downloads_external_engram_and_symlinks(self):
+        cat = load_catalog()
+        plan = plan_provision(cat, [Selection(model="deepseek", engine="exllamav3", ctx=524288, parallel=4)])
+        prep = model_prepare_script(plan.targets[0], remote_root=plan.remote_root, gcs_stream=True)
+        self.assertIn("deepseek-ai/DeepSeek-V4.1-Flash-1214", prep)
+        self.assertIn("model-00047-of-00048.safetensors", prep)
+        self.assertIn("model-00048-of-00048.safetensors", prep)
+        self.assertIn("--symlink", prep)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -332,9 +332,10 @@
           "revision": "main",
           "engines": ["exllamav3"],
           "disk_gib": 198.3,
+          "non_expert_gib": 13.3,
           "min_vram_gib": 64.0,
           "total_mem_gib": 208.0,
-          "cpu_moe_split_experts": 260,
+          "cpu_moe_split_experts": 248,
           "has_mtp": true,
           "abliterated": true,
           "env": {

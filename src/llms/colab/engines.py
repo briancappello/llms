@@ -372,6 +372,32 @@ KNOWN_TOKENIZER_OVERRIDES: dict[str, dict[str, str]] = {
 }
 
 
+KNOWN_ENGRAM_SHARDS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw": (
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        ("model-00047-of-00048.safetensors", "model-00048-of-00048.safetensors"),
+    ),
+    "cglab-org/DeepSeek-V4.1-Flash-1214-EXL3-3.07bpw": (
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        ("model-00047-of-00048.safetensors", "model-00048-of-00048.safetensors"),
+    ),
+}
+
+
+def _engram_download_snippet(engram_repo: str, files: tuple[str, ...], engram_dir: str, python_bin: str) -> str:
+    py = shlex.quote(python_bin)
+    return "\n".join([
+        f"mkdir -p {shlex.quote(engram_dir)}",
+        "export HF_XET_HIGH_PERFORMANCE=1",
+        f"{py} - <<'PY'",
+        "from huggingface_hub import hf_hub_download",
+        f"for fname in {list(files)!r}:",
+        f"    print(f'[engram] ensuring {engram_repo}/{{fname}} -> {engram_dir}', flush=True)",
+        f"    hf_hub_download(repo_id={engram_repo!r}, filename=fname, local_dir={engram_dir!r})",
+        "PY",
+    ])
+
+
 def model_prepare_script(
     target: ResolvedTarget,
     *,
@@ -389,24 +415,38 @@ def model_prepare_script(
         ])
 
     overrides = KNOWN_TOKENIZER_OVERRIDES.get(target.variant.repo or "")
+    engram_spec = KNOWN_ENGRAM_SHARDS.get(target.variant.repo or "")
     if gcs_stream and target.variant.format == "exl3" and target.variant.repo:
+        prefix_parts = []
+        symlinks: dict[str, str] | None = None
+        if engram_spec:
+            engram_repo, engram_files = engram_spec
+            engram_dir = f"{remote_root}/engram/{target.entry_name}"
+            prefix_parts.append(
+                _engram_download_snippet(engram_repo, engram_files, engram_dir, f"{remote_root}/.venv/bin/python")
+            )
+            symlinks = {f: f"{engram_dir}/{f}" for f in engram_files}
         if gcs_bucket:
-            return remote_stream_fuse_mount_script(
+            mount_script = remote_stream_fuse_mount_script(
                 source="gcs",
                 bucket=gcs_bucket,
                 prefix=model_gcs_prefix(target.variant.repo),
                 mountpoint=models_dir,
                 remote_root=remote_root,
                 overrides=overrides,
+                symlinks=symlinks,
             )
-        return remote_stream_fuse_mount_script(
-            source="hf",
-            repo=target.variant.repo,
-            revision=target.variant.revision or "main",
-            mountpoint=models_dir,
-            remote_root=remote_root,
-            overrides=overrides,
-        )
+        else:
+            mount_script = remote_stream_fuse_mount_script(
+                source="hf",
+                repo=target.variant.repo,
+                revision=target.variant.revision or "main",
+                mountpoint=models_dir,
+                remote_root=remote_root,
+                overrides=overrides,
+                symlinks=symlinks,
+            )
+        return "\n".join([*prefix_parts, mount_script])
 
     repo = shlex.quote(target.variant.repo)
     rev = shlex.quote(target.variant.revision or "main")
