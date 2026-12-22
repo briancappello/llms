@@ -351,7 +351,7 @@ def model_prepare_script(
     *,
     remote_root: str,
     gcs_bucket: str | None = None,
-    gcs_workers: int = 8,
+    gcs_workers: int = 24,
 ) -> str:
     """Return a bash script that acquires (and if needed converts) the target's weights."""
     models_dir = f"{remote_root}/models/{target.entry_name}"
