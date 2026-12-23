@@ -37,6 +37,7 @@ import urllib.request
 from ..errors import ManagerError
 from ..manager import atomic_write
 from ..services.process import _pid_alive, _terminate_pid
+from .hydra_watchdog import HydraWatchdogThread, WatchdogConfig
 from .planner import DEFAULT_KV_MODE, parse_ctx_tokens
 from .tunnel import load_session_state, state_dir
 
@@ -45,6 +46,9 @@ DEFAULT_MODEL = "hydra-1-flash"
 DEFAULT_HYDRA_PEERS = 8
 DEFAULT_HYDRA_CTX = "512k"
 DEFAULT_HYDRA_EFFORT = "high"
+DEFAULT_HYDRA_STEPS = 150
+DEFAULT_HYDRA_DEADLINE = 21600
+DEFAULT_STALL_SECONDS = 600
 DEFAULT_LOCAL_PORT = 18081
 DEFAULT_POOL_PROXY_PORT = 18089
 
@@ -719,8 +723,11 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     ap.add_argument("--run", dest="task", default=None, help="Run a one-shot task via `hydra run` instead of interactive `hydra chat`")
     ap.add_argument("--plain", action="store_true", help="Disable live split-pane TUI (useful with --run or piping)")
     ap.add_argument("--search", action="store_true", help="Enable web retrieval (requires PERPLEXITY_API_KEY)")
-    ap.add_argument("--steps", type=int, default=100, help="Max model calls per peer (default: 100)")
-    ap.add_argument("--deadline", type=int, default=3600, help="Wall-clock timeout per turn in seconds (default: 3600)")
+    ap.add_argument("--steps", type=int, default=DEFAULT_HYDRA_STEPS, help=f"Max model calls per peer (default: {DEFAULT_HYDRA_STEPS})")
+    ap.add_argument("--deadline", type=int, default=DEFAULT_HYDRA_DEADLINE, help=f"Outer wall-clock safety ceiling in seconds (default: {DEFAULT_HYDRA_DEADLINE}; progress/loop watchdog handles real stalls)")
+    ap.add_argument("--stall-seconds", type=int, default=DEFAULT_STALL_SECONDS, help=f"Watchdog: seconds of zero progress across all peers during an active turn before alerting/aborting (default: {DEFAULT_STALL_SECONDS})")
+    ap.add_argument("--watchdog-action", choices=["abort", "warn"], default="abort", help="Watchdog action on confirmed stall or runaway loop (default: abort)")
+    ap.add_argument("--no-watchdog", action="store_true", help="Disable the progress and runaway-loop watchdog")
     ap.add_argument("--system-prompt-file", type=Path, default=None, help="Optional extra instructions appended to the cross-repo prompt")
     ap.add_argument("--log-dir", type=Path, default=None, help="Directory to persist hydra transcripts, events, and usage")
     ap.add_argument("--workspace", type=Path, default=None, help="Use a specific workspace directory instead of a temp dir (implies --keep-workspace)")
@@ -804,9 +811,14 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         hydra_cmd.append("--no-search")
     if args.plain:
         hydra_cmd.append("--plain")
+    effective_log_dir: Path | None = None
     if args.log_dir is not None:
-        args.log_dir.expanduser().resolve().mkdir(parents=True, exist_ok=True)
-        hydra_cmd += ["--log-dir", str(args.log_dir.expanduser().resolve())]
+        effective_log_dir = args.log_dir.expanduser().resolve()
+    elif not args.no_watchdog:
+        effective_log_dir = ws / "logs"
+    if effective_log_dir is not None:
+        effective_log_dir.mkdir(parents=True, exist_ok=True)
+        hydra_cmd += ["--log-dir", str(effective_log_dir)]
     if args.task is not None:
         hydra_cmd.append(args.task)
 
@@ -825,9 +837,10 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     iso_label = ("bwrap kernel RO" if read_only else "bwrap RW") if use_bwrap else ("symlink RO-prompt" if read_only else "symlink RW")
     status_label = "warm" if ep.loaded else ("online (lazy load)" if ep.reachable else "dry-run")
     pool_label = f", {ep.instances}x G4 sticky pool" if ep.instances > 1 else ""
+    wd_label = "off" if args.no_watchdog else f"{args.watchdog_action} (stall={args.stall_seconds}s + loop detect)"
     print(
         f"[hydra-chat] attached -> {ep.base_url} ({ep.model}, {status_label}{pool_label}) | "
-        f"peers={peers}, ctx={ctx_window // 1024}K, effort={args.effort}, isolation={iso_label}",
+        f"peers={peers}, ctx={ctx_window // 1024}K, effort={args.effort}, isolation={iso_label}, watchdog={wd_label}",
         file=sys.stderr,
     )
     for name, src in repo_mounts:
@@ -841,8 +854,37 @@ def cmd_chat(argv: list[str] | None = None) -> int:
 
     env = dict(os.environ)
     env["OPENAI_API_KEY"] = ep.api_key
+    watchdog: HydraWatchdogThread | None = None
     try:
-        return subprocess.call(final_cmd, env=env)
+        if args.no_watchdog or effective_log_dir is None:
+            return subprocess.call(final_cmd, env=env)
+        proc = subprocess.Popen(final_cmd, env=env)
+        wd_cfg = WatchdogConfig(
+            stall_seconds=float(args.stall_seconds),
+            action=args.watchdog_action,
+        )
+        watchdog = HydraWatchdogThread(proc, effective_log_dir, wd_cfg)
+        watchdog.start()
+        try:
+            rc = proc.wait()
+        except KeyboardInterrupt:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait(timeout=5)
+            rc = 130
+        finally:
+            watchdog.stop()
+        if watchdog.triggered_alert is not None:
+            a = watchdog.triggered_alert
+            print(
+                f"\n[hydra-watchdog] aborted wedged turn ({a.kind}): {a.reason}\n"
+                f"  details: {effective_log_dir / 'watchdog-status.json'}",
+                file=sys.stderr,
+            )
+            return 124
+        return rc
     finally:
         if keep_ws:
             print(f"[hydra-chat] workspace kept at {ws}", file=sys.stderr)

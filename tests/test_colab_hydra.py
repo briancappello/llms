@@ -311,6 +311,153 @@ class HydraWorkflowTests(unittest.TestCase):
             self.assertEqual(ep.backend_sessions, ("g4", "g4-2"))
             self.assertTrue(ep.loaded)
 
+    def test_watchdog_allows_healthy_progress_and_wait_messages_but_catches_loops_and_stalls(self):
+        from llms.colab.hydra_watchdog import HydraProgressMonitor, WatchdogConfig
+
+        cfg = WatchdogConfig(stall_seconds=60.0, repeat_limit=4, cycle_limit=3, retry_limit=4, max_token_streak=3)
+        mon = HydraProgressMonitor(cfg)
+
+        # Idle before run.started never stalls
+        self.assertIsNone(mon.check_stall(now=1000.0))
+
+        # Start turn
+        self.assertEqual(mon.process_event({"event": "run.started", "data": {"run_id": "r1", "peers": ["peer_0", "peer_1"]}}, now=100.0), [])
+
+        # Repeated wait_messages on coordinator is legitimate and must NEVER trigger a loop
+        for i in range(10):
+            ev = {
+                "event": "tool.started",
+                "data": {
+                    "tags": {"peer_id": "peer_0"},
+                    "call": {"function": {"name": "wait_messages", "arguments": '{"timeout_ms": 60000}'}},
+                },
+            }
+            self.assertEqual(mon.process_event(ev, now=110.0 + i), [])
+
+        # Healthy progress resets stall timer
+        self.assertEqual(
+            mon.process_event(
+                {"event": "model.response", "data": {"tags": {"peer_id": "peer_1"}, "usage": {"completion_tokens": 500}}},
+                now=150.0,
+            ),
+            [],
+        )
+        self.assertIsNone(mon.check_stall(now=200.0))
+        # Silence > stall_seconds triggers progress_stall
+        stall = mon.check_stall(now=211.0)
+        self.assertIsNotNone(stall)
+        self.assertEqual(stall.kind, "progress_stall")
+
+        # After run.stopped, idle time never triggers stall again
+        mon.process_event({"event": "run.stopped", "data": {"run_id": "r1"}}, now=212.0)
+        self.assertIsNone(mon.check_stall(now=9999.0))
+
+        # Identical non-wait tool loop
+        mon2 = HydraProgressMonitor(cfg)
+        mon2.process_event({"event": "run.started", "data": {"run_id": "r2", "peers": ["peer_1"]}}, now=10.0)
+        alerts = []
+        for i in range(4):
+            alerts.extend(
+                mon2.process_event(
+                    {
+                        "event": "tool.started",
+                        "data": {
+                            "tags": {"peer_id": "peer_1"},
+                            "call": {"function": {"name": "bash", "arguments": '{"cmd": "ls /missing"}'}},
+                        },
+                    },
+                    now=20.0 + i,
+                )
+            )
+        self.assertEqual([a.kind for a in alerts], ["tool_repeat_loop"])
+
+        # 2-step ping-pong cycle A -> B -> A -> B -> A -> B
+        mon3 = HydraProgressMonitor(cfg)
+        mon3.process_event({"event": "run.started", "data": {"run_id": "r3", "peers": ["peer_2"]}}, now=10.0)
+        alerts = []
+        for i in range(6):
+            cmd = "cat a.txt" if i % 2 == 0 else "cat b.txt"
+            alerts.extend(
+                mon3.process_event(
+                    {
+                        "event": "tool.started",
+                        "data": {
+                            "tags": {"peer_id": "peer_2"},
+                            "call": {"function": {"name": "bash", "arguments": json.dumps({"cmd": cmd})}},
+                        },
+                    },
+                    now=20.0 + i,
+                )
+            )
+        self.assertEqual([a.kind for a in alerts], ["tool_cycle_loop"])
+
+        # Retry storm + max-token loop
+        mon4 = HydraProgressMonitor(cfg)
+        mon4.process_event({"event": "run.started", "data": {"run_id": "r4", "peers": ["peer_3", "peer_4"]}}, now=10.0)
+        retry_alerts = []
+        for i in range(4):
+            retry_alerts.extend(
+                mon4.process_event(
+                    {"event": "model.retry", "data": {"tags": {"peer_id": "peer_3"}, "error": "502"}},
+                    now=20.0 + i,
+                )
+            )
+        self.assertEqual([a.kind for a in retry_alerts], ["retry_storm"])
+
+        tok_alerts = []
+        for i in range(3):
+            tok_alerts.extend(
+                mon4.process_event(
+                    {"event": "model.response", "data": {"tags": {"peer_id": "peer_4"}, "usage": {"completion_tokens": 31000}}},
+                    now=30.0 + i,
+                )
+            )
+        self.assertEqual([a.kind for a in tok_alerts], ["max_token_loop"])
+
+    def test_watchdog_thread_tails_events_and_aborts_runaway_process(self):
+        import subprocess
+        import sys
+        import time
+        from llms.colab.hydra_watchdog import HydraWatchdogThread, WatchdogConfig
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log_dir = Path(tmp)
+            turn_dir = log_dir / "turn-0001"
+            turn_dir.mkdir()
+            ev_path = turn_dir / "events.jsonl"
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+            wd = HydraWatchdogThread(
+                proc,
+                log_dir,
+                WatchdogConfig(repeat_limit=3, poll_interval=0.05, action="abort"),
+            )
+            wd.start()
+            try:
+                with ev_path.open("w", encoding="utf-8") as f:
+                    f.write(json.dumps({"event": "run.started", "data": {"run_id": "r1", "peers": ["peer_1"]}}) + "\n")
+                    for _ in range(3):
+                        f.write(
+                            json.dumps(
+                                {
+                                    "event": "tool.started",
+                                    "data": {
+                                        "tags": {"peer_id": "peer_1"},
+                                        "call": {"function": {"name": "bash", "arguments": '{"cmd": "echo loop"}'}},
+                                    },
+                                }
+                            )
+                            + "\n"
+                        )
+                    f.flush()
+                rc = proc.wait(timeout=10)
+            finally:
+                wd.stop()
+            self.assertNotEqual(rc, 0)
+            self.assertIsNotNone(wd.triggered_alert)
+            self.assertEqual(wd.triggered_alert.kind, "tool_repeat_loop")
+            self.assertTrue((log_dir / "watchdog-status.json").exists())
+            self.assertTrue((log_dir / "watchdog-alerts.jsonl").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
