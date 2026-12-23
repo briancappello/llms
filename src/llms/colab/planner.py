@@ -229,21 +229,20 @@ def auto_cpu_moe_split(
     *,
     estimated_kv_gib: float,
     sparse_kv_sysmem_layers: int = 0,
-    reserve_vram_gib: float = 8.5,
+    reserve_vram_gib: float = 11.5,
 ) -> int | None:
-    """Compute a safe per-layer cpu_moe_split_experts that guarantees VRAM fit with KV + promote headroom."""
+    """Compute a safe per-layer cpu_moe_split_experts that guarantees VRAM fit with KV + chunk_size=8192 headroom.
+
+    Note: ExLlamaV3 carves ``EXL3_MOE_CPU_PROMOTE`` spare swap slots *inside* the GPU's
+    ``first = n_experts - split_k`` slice (not in addition to it), so promote slots do not
+    consume additional VRAM and must not be subtracted here.
+    """
     n_experts = profile.n_routed_experts
     if n_experts <= 0 or variant.format != "exl3" or hardware.vram_gib <= 0:
         return variant.cpu_moe_split_experts
 
     dense_gib = variant.non_expert_gib if variant.non_expert_gib > 0 else max(8.5, variant.disk_gib * 0.06)
     moe_total_gib = max(1.0, variant.disk_gib - dense_gib)
-    promote_slots = 0
-    raw_promote = (variant.env or {}).get("EXL3_MOE_CPU_PROMOTE", "0")
-    try:
-        promote_slots = max(0, int(raw_promote))
-    except ValueError:
-        promote_slots = 0
 
     # When sparse KV layers are offloaded to pinned host RAM, only the compact indexer planes (~6% of KV) remain in VRAM.
     effective_kv_vram_gib = estimated_kv_gib * 0.07 if sparse_kv_sysmem_layers > 0 else estimated_kv_gib
@@ -251,7 +250,7 @@ def auto_cpu_moe_split(
     if avail_moe_vram_gib <= 0:
         return n_experts
     max_vram_slots = int((avail_moe_vram_gib / moe_total_gib) * n_experts)
-    base_vram_experts = max(0, min(n_experts, max_vram_slots - promote_slots))
+    base_vram_experts = max(0, min(n_experts, max_vram_slots))
     return n_experts - base_vram_experts
 
 
@@ -412,7 +411,7 @@ def _engine_settings_entry(remote_root: str, engine: EngineSpec, extra_env: dict
         env["CUDA_VISIBLE_DEVICES"] = "0"
     if engine.id == "exllamav3":
         env["EXL3_MOE_ARENA_HUGEPAGE"] = "0"
-        env["EXL3_MOE_CPU_PROMOTE_BUDGET"] = "16"
+        env["EXL3_MOE_CPU_PROMOTE_BUDGET"] = "8"
     env.update(extra_env)
     if env:
         spec["env"] = env
@@ -660,8 +659,8 @@ def build_tabby_config(remote_root: str, target: ResolvedTarget) -> dict:
         "max_batch_size": target.parallel,
         "gpu_split_auto": True,
         "autosplit_reserve": [2048],
-        "chunk_size": 4096,
-        "shared_chunk_size": 4096,
+        "chunk_size": 8192,
+        "shared_chunk_size": 8192,
         "prefill_cooldown": 0,
         "output_chunking": True,
         "recurrent_checkpoint_interval": 16384,

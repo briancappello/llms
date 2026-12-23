@@ -129,15 +129,15 @@
           "non_expert_gib": 8.2,
           "min_vram_gib": 56.0,
           "total_mem_gib": 162.0,
-          "cpu_moe_split_experts": 145,
+          "cpu_moe_split_experts": 141,
           "has_mtp": true,
           "abliterated": false,
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
-          "notes": "Self-converted 4.05bpw mul1 EXL3 (head 6bpw, layer-45 MTP 4bpw, vision 6bpw; 153.85 GiB) stored in Google Drive; streams via zero-disk /dev/shm FUSE on ExLlamaV3 + TabbyAPI (65.8-70.3 t/s C=1, 76.6-85.4 t/s C=4, 72-81% MTP acceptance)."
+          "notes": "Self-converted 4.05bpw mul1 EXL3 (head 6bpw, layer-45 MTP 4bpw, vision 6bpw; 153.85 GiB + pre-seeded expert_stats.json) stored in Google Drive; streams via zero-disk /dev/shm FUSE on ExLlamaV3 + TabbyAPI (69.6 t/s C=1, 91.0-100.1 t/s C=4, 3,210 t/s 26.7K prefill, 80-84% live VRAM expert hit rate)."
         },
         "gguf:q4-k-xl": {
           "format": "gguf",
@@ -219,7 +219,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Verified genuine ExLlamaV3 mul1 4.05bpw uncensored checkpoint with native MTP (153.8 GiB); keeps ~115 hot experts/layer in VRAM and streams 173 cold experts from pinned RAM."
         },
@@ -238,7 +238,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Popular gated 4.0bpw TensorFold abliterated EXL3 (requires HF_TOKEN with repo access)."
         },
@@ -257,7 +257,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Gated 4.0bpw cyber/coding de-risked EXL3 (requires HF_TOKEN with repo access)."
         },
@@ -276,7 +276,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Upstream turboderp self-calibrated 4.10bpw EXL3 (non-abliterated baseline)."
         },
@@ -330,7 +330,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Public 3.5bpw mul1 EXL3 with native MTP (184.0 GiB); no public abliterated >=3.5bpw EXL3 on HF yet (pass --repo to override when available). Keeps ~180 hot experts/layer in VRAM and streams 332 from pinned RAM."
         },
@@ -349,7 +349,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Public 4.0bpw expert-pruned EXL3 with native MTP (180.6 GiB)."
         },
@@ -368,7 +368,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Gated 3.5bpw EXL3 (185.2 GiB, effective 3.65bpw; requires HF_TOKEN)."
         },
@@ -387,7 +387,7 @@
           "env": {
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Public 3.0bpw EXL3 with native MTP (160.4 GiB) if extra disk headroom is needed."
         },
@@ -443,7 +443,7 @@
             "EXL3_SKIP_ENGRAM_COPY": "1",
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Public abliterated/derisked 2.9bpw EXL3 rev 1214 (198.3 GiB, fits Colab G4 236 GiB disk cleanly)."
         },
@@ -463,7 +463,7 @@
             "EXL3_SKIP_ENGRAM_COPY": "1",
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Public 3.07bpw EXL3 rev 1214 (207.8 GiB, fits Colab G4 236 GiB disk cleanly)."
         },
@@ -483,7 +483,7 @@
             "EXL3_SKIP_ENGRAM_COPY": "1",
             "EXL3_MOE_PINNED_ARENA": "1",
             "EXL3_MOE_CPU_SPREAD": "1",
-            "EXL3_MOE_CPU_PROMOTE": "16"
+            "EXL3_MOE_CPU_PROMOTE": "2"
           },
           "notes": "Public 3.50bpw EXL3 rev 1214 (240.3 GiB; slightly exceeds standard 236 GiB Colab G4 ephemeral disk)."
         },

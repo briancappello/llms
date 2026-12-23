@@ -70,7 +70,8 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertEqual(tabby["model"]["max_batch_size"], 4)
         self.assertEqual(tabby["model"]["cpu_moe_split_experts"], t1.cpu_moe_split_experts)
         self.assertEqual(tabby["model"]["sparse_kv_sysmem_layers"], 999)
-        self.assertEqual(tabby["model"]["chunk_size"], 4096)
+        self.assertEqual(tabby["model"]["chunk_size"], 8192)
+        self.assertEqual(tabby["model"]["shared_chunk_size"], 8192)
         self.assertEqual(tabby["model"]["prefill_cooldown"], 0)
         self.assertTrue(tabby["model"]["cpu_moe_pinned_arena"])
         self.assertEqual(tabby["draft_model"]["draft_mode"], "mtp")
@@ -271,6 +272,25 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
             )
             plan = plan_provision(self.catalog, [Selection(model="hydra", engine="maya")], hardware=hw)
             self.assertTrue(plan.ok, f"expected {gpu_name} (sm_{ok_cc}) to succeed: {plan.errors}")
+
+    def test_hydra_exl3_tuned_defaults_and_expert_stats_seeding(self):
+        from llms.colab.engines import engine_install_script
+
+        plan = plan_provision(self.catalog, [Selection(model="hydra", engine="exllamav3")])
+        self.assertTrue(plan.ok)
+        t = plan.targets[0]
+        self.assertEqual(t.cpu_moe_split_experts, 141)
+        tabby = build_tabby_config(plan.remote_root, t)
+        self.assertEqual(tabby["model"]["cpu_moe_split_experts"], 141)
+        self.assertEqual(tabby["model"]["chunk_size"], 8192)
+        self.assertEqual(tabby["model"]["shared_chunk_size"], 8192)
+        swap = yaml.safe_load(plan.rendered_swap_yaml)
+        env = swap["models"]["hydra-1-flash"]["env"]
+        self.assertIn("EXL3_MOE_CPU_PROMOTE=2", env)
+        self.assertIn("EXL3_MOE_CPU_PROMOTE_BUDGET=8", env)
+        script = engine_install_script(t.engine, remote_root=plan.remote_root, hardware=plan.hardware)
+        self.assertIn("expert_stats.json", script)
+        self.assertIn("exllamav3', 'expert_stats'", script)
 
     def test_cpu_only_host_sets_gpu_memory_mib_none(self):
         cpu_hw = HardwareSpec(
