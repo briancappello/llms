@@ -180,6 +180,31 @@ offload (`sparse_kv_sysmem_layers=999`), 23 physical CPU MoE threads, and direct
 - **MTP concurrency gating (`draft_max_rows=12`):** Allows MTP drafting to stay active across 4 concurrent agentic sessions (`4 × (1 + 2–3)` rows) instead of shutting off at `C≥2`.
 - **DeepSeek-V4.1-Flash Engram disk wall on Colab G4:** DeepSeek-V4.1-Flash's 189.1 GiB external FP8 Engram table requires high random-4KB read IOPS (`pread` per token on cold prompts). Colab's `/content` network-backed overlay disk tops out at ~1,700 random-4KB IOPS (~7 MiB/s), throttling cold prefill to `~73–85 t/s` despite fast warm decode (`67–73 t/s`). DeepSeek-V4.1-Flash requires local NVMe SSDs (100K+ IOPS) or ≥384 GiB host RAM for practical long-context prefill and is therefore not recommended on Colab G4.
 
+## Two-Command Interactive Hydra Workflow (`bin/hydra-up` + `bin/hydra-chat`)
+
+For interactive multi-repo architectural research and auditing on Perplexity
+Hydra-1-Flash, use the two high-level commands:
+
+```bash
+# 1. Stand up & warm-load a hot-swappable G4 server (default: 4 peers × 512K Q8 KV)
+bin/hydra-up              # override with --peers N, --ctx 512k, --kv-mode Q8, or HYDRA_PEERS=N
+bin/hydra-up --status     # inspect live G4 endpoint & warm status
+bin/hydra-up --down       # tear down G4 when finished
+
+# 2. Auto-attach an interactive multi-repo 4-peer split-pane TUI (kernel RO via bwrap)
+bin/hydra-chat ~/dev/homelab ~/dev/homelab-estate ~/dev/ortus-nova-specs
+
+# Or run a one-shot cross-repo audit against the same hot G4 server:
+bin/hydra-chat --run "Map every schema boundary and shared helper across these repos" \
+  ~/dev/homelab ~/dev/homelab-estate
+```
+
+- **Why `4` peers is the default (backed by RL + live G4 benchmarks):**
+  - Perplexity's Hydra-1-Flash RL curriculum was trained up to `K=4` peers (WANDR mean reward `65.5% → 80.6%`, latency `97m → 69.3m`; `K > 4` is zero-shot extrapolation).
+  - Live Colab G4 scaling measured `C=1: 75.9 t/s`, `C=2: 98.1 t/s` (`49.1/peer`), `C=3: 101.8 t/s` (`33.9/peer`), **`C=4: 114.2–123.5 t/s` (`28–32/peer`)**. Beyond `C=4`, host DDR5 saturates while MTP (`draft_max_rows=12`) drops from 2 drafts to 1 draft at `C=6`.
+  - `4×512K Q8` (`~94.2 GiB` base host RAM) is the highest peer count that retains full `32 GiB` `sysmem_kv_cache` + `16 GiB` `sysmem_recurrent_cache` on Colab G4's `177 GiB` RAM.
+- **Hot-swappable sessions & kernel-enforced read-only isolation:** `bin/hydra-up` keeps the G4 server warm (`globalTTL: 0`); every `bin/hydra-chat` run creates a fresh disposable `/tmp/hydra-session-*` workspace, binds every requested repository **read-only via `bwrap`** at both the workspace mountpoint and real host path (so peers cannot mutate your repos), auto-discovers the G4 endpoint/peer count/context window, and leaves G4 warm when you exit.
+
 ## Audio-Video Generation (`Pika-H3-Flex` & `Minimax-h3 Singularity V3`)
 
 For independent VRAM-resident MiniMax-H3 audio-video serving, prompt submission,

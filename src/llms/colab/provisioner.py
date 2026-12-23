@@ -579,6 +579,7 @@ def provision(
         "tunnel_pid": tunnel_pid,
         "models": [t.entry_name for t in plan.targets],
         "discovered_models": discovered_models,
+        "targets": plan.to_dict()["targets"],
         "hardware": plan.to_dict()["hardware"],
         "endpoints_path": registered_endpoints_path,
         "updated_at": int(time.time()),
