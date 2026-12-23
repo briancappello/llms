@@ -1,19 +1,20 @@
 """High-level two-command workflow for Perplexity Hydra-1-Flash on Colab G4.
 
   1. ``bin/hydra-up``   -- Provision, warm-load, and keep a hot-swappable Colab G4
-                           Hydra server running (default: 4 peers x 512K Q8 KV).
+                           Hydra server running (default: 8 peers x 512K Q8 KV).
   2. ``bin/hydra-chat`` -- Auto-attach an interactive (or one-shot ``--run``) multi-peer
                            ``hydra`` session against one or more local repositories with
                            kernel-enforced read-only isolation via bubblewrap (``bwrap``).
 
-Default peer count rationale (4 peers, overridable via ``--peers`` or ``HYDRA_PEERS``):
-  - Perplexity's Hydra-1-Flash RL curriculum was trained up to K=4 peers (WANDR reward
-    65.5% -> 80.6%, latency 97m -> 69.3m; K>4 is zero-shot extrapolation).
-  - Live Colab G4 scaling measured C=1: 75.9 t/s, C=2: 98.1 t/s, C=3: 101.8 t/s,
-    C=4: 114.2-123.5 t/s aggregate (28-32 t/s/peer). Beyond C=4, host DDR5 (~145 GB/s)
-    saturates while MTP draft_max_rows=12 drops from 2 drafts -> 1 draft at C=6.
-  - 4x512K Q8 KV (~94.2 GiB base host RAM) is the highest peer count that retains full
-    32 GiB sysmem_kv_cache + 16 GiB sysmem_recurrent_cache on Colab G4's 177 GiB RAM.
+Default peer count & effort rationale (8 peers x 512K Q8 KV, effort=high):
+  - Quality-first tradeoff: Perplexity's Hydra-1-Flash WANDR reward climbs monotonically
+    with team size (K=1: 65.5%, K=4: 80.6%, K=16: 87.3% zero-shot) and higher reasoning
+    effort (high/max) drives deeper decomposition and negative-claim verification.
+  - For multi-repo audits, 8 peers gives 1 coordinator + dedicated repo specialists +
+    independent boundary/contract cross-checkers.
+  - 8x512K Q8 KV (4M total KV tokens, ~118 GiB base host RAM, split=144) fits cleanly on
+    Colab G4 (96 GiB VRAM / 177 GiB RAM) with full Q8 KV fidelity and enough KV pool for
+    8-16 peers without prefix eviction. Overridable via ``--peers`` or ``HYDRA_PEERS``.
 """
 
 from __future__ import annotations
@@ -37,9 +38,9 @@ from .tunnel import load_session_state
 
 DEFAULT_SESSION = "g4"
 DEFAULT_MODEL = "hydra-1-flash"
-DEFAULT_HYDRA_PEERS = 4
+DEFAULT_HYDRA_PEERS = 8
 DEFAULT_HYDRA_CTX = "512k"
-DEFAULT_HYDRA_EFFORT = "low"
+DEFAULT_HYDRA_EFFORT = "high"
 DEFAULT_LOCAL_PORT = 18081
 
 
@@ -343,7 +344,7 @@ def cmd_up(argv: list[str] | None = None) -> int:
         prog="hydra-up",
         description=(
             "Provision and warm-load a hot-swappable Colab G4 instance tailored for interactive "
-            "multi-peer Hydra sessions (default: 4 peers x 512K Q8 KV)."
+            "multi-peer Hydra sessions (default: 8 peers x 512K Q8 KV)."
         ),
     )
     ap.add_argument(
@@ -447,7 +448,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         nargs="*",
         help="Repository directories to inspect (default: current working directory)",
     )
-    ap.add_argument("--peers", "-p", type=int, default=None, help="Peer count (default: HYDRA_PEERS or live G4 slots, else 4)")
+    ap.add_argument("--peers", "-p", type=int, default=None, help=f"Peer count (default: HYDRA_PEERS or live G4 slots, else {DEFAULT_HYDRA_PEERS})")
     ap.add_argument("--effort", "-e", default=DEFAULT_HYDRA_EFFORT, choices=["none", "minimal", "low", "medium", "high", "xhigh", "max"], help=f"Reasoning effort (default: {DEFAULT_HYDRA_EFFORT})")
     ap.add_argument("--run", dest="task", default=None, help="Run a one-shot task via `hydra run` instead of interactive `hydra chat`")
     ap.add_argument("--plain", action="store_true", help="Disable live split-pane TUI (useful with --run or piping)")

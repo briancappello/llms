@@ -273,7 +273,7 @@ def auto_sysmem_caches_mib(
     if headroom_gib >= 56.0:
         return requested_kv_mib, requested_rec_mib
 
-    budget_gib = headroom_gib * 0.55
+    budget_gib = headroom_gib * 0.35
     kv_gib = min(32, max(0, int(budget_gib * (2.0 / 3.0))))
     rec_gib = min(16, max(0, int(budget_gib * (1.0 / 3.0))))
     return kv_gib * 1024, rec_gib * 1024
@@ -286,7 +286,7 @@ def auto_cpu_moe_split(
     *,
     estimated_kv_gib: float,
     sparse_kv_sysmem_layers: int = 0,
-    reserve_vram_gib: float = 11.5,
+    reserve_vram_gib: float = 9.5,
 ) -> int | None:
     """Compute a safe per-layer cpu_moe_split_experts that guarantees VRAM fit with KV + chunk_size=8192 headroom.
 
@@ -301,8 +301,10 @@ def auto_cpu_moe_split(
     dense_gib = variant.non_expert_gib if variant.non_expert_gib > 0 else max(8.5, variant.disk_gib * 0.06)
     moe_total_gib = max(1.0, variant.disk_gib - dense_gib)
 
-    # When sparse KV layers are offloaded to pinned host RAM, only the compact indexer planes (~6% of KV) remain in VRAM.
-    effective_kv_vram_gib = estimated_kv_gib * 0.07 if sparse_kv_sysmem_layers > 0 else estimated_kv_gib
+    # Measured live on Colab G4 (4x512K -> 8x512K Q8): when sparse KV layers are offloaded to
+    # pinned host RAM, the FP16 DSA indexer K-planes + live KDA batch states keep ~15-16% of
+    # total Q8 KV size in VRAM.
+    effective_kv_vram_gib = estimated_kv_gib * 0.16 if sparse_kv_sysmem_layers > 0 else estimated_kv_gib
     avail_moe_vram_gib = hardware.vram_gib - dense_gib - effective_kv_vram_gib - reserve_vram_gib
     if avail_moe_vram_gib <= 0:
         return n_experts

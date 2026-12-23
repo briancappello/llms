@@ -155,7 +155,7 @@ class HydraWorkflowTests(unittest.TestCase):
                         base_url="http://127.0.0.1:18081/v1",
                         model="hydra-1-flash",
                         api_key="local",
-                        provisioned_peers=4,
+                        provisioned_peers=8,
                         provisioned_ctx=524288,
                         loaded=True,
                         reachable=True,
@@ -168,7 +168,8 @@ class HydraWorkflowTests(unittest.TestCase):
             out = buf.getvalue()
             self.assertIn("/usr/bin/bwrap", out)
             self.assertIn("/usr/bin/hydra run", out)
-            self.assertIn("--peers 4", out)
+            self.assertIn("--peers 8", out)
+            self.assertIn("--effort high", out)
             self.assertIn("--context-window 524288", out)
             self.assertIn("--allow-shell", out)
             self.assertIn("--no-search", out)

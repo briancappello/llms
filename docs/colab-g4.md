@@ -186,12 +186,12 @@ For interactive multi-repo architectural research and auditing on Perplexity
 Hydra-1-Flash, use the two high-level commands:
 
 ```bash
-# 1. Stand up & warm-load a hot-swappable G4 server (default: 4 peers × 512K Q8 KV)
+# 1. Stand up & warm-load a hot-swappable G4 server (default: 8 peers × 512K Q8 KV)
 bin/hydra-up              # override with --peers N, --ctx 512k, --kv-mode Q8, or HYDRA_PEERS=N
 bin/hydra-up --status     # inspect live G4 endpoint & warm status
 bin/hydra-up --down       # tear down G4 when finished
 
-# 2. Auto-attach an interactive multi-repo 4-peer split-pane TUI (kernel RO via bwrap)
+# 2. Auto-attach an interactive multi-repo 8-peer split-pane TUI (effort=high, kernel RO via bwrap)
 bin/hydra-chat ~/dev/homelab ~/dev/homelab-estate ~/dev/ortus-nova-specs
 
 # Or run a one-shot cross-repo audit against the same hot G4 server:
@@ -199,10 +199,9 @@ bin/hydra-chat --run "Map every schema boundary and shared helper across these r
   ~/dev/homelab ~/dev/homelab-estate
 ```
 
-- **Why `4` peers is the default (backed by RL + live G4 benchmarks):**
-  - Perplexity's Hydra-1-Flash RL curriculum was trained up to `K=4` peers (WANDR mean reward `65.5% → 80.6%`, latency `97m → 69.3m`; `K > 4` is zero-shot extrapolation).
-  - Live Colab G4 scaling measured `C=1: 75.9 t/s`, `C=2: 98.1 t/s` (`49.1/peer`), `C=3: 101.8 t/s` (`33.9/peer`), **`C=4: 114.2–123.5 t/s` (`28–32/peer`)**. Beyond `C=4`, host DDR5 saturates while MTP (`draft_max_rows=12`) drops from 2 drafts to 1 draft at `C=6`.
-  - `4×512K Q8` (`~94.2 GiB` base host RAM) is the highest peer count that retains full `32 GiB` `sysmem_kv_cache` + `16 GiB` `sysmem_recurrent_cache` on Colab G4's `177 GiB` RAM.
+- **Why `8×512K Q8` + `--effort high` is the default (quality-first):**
+  - Perplexity's Hydra-1-Flash WANDR reward climbs monotonically with peer count (`K=1: 65.5%`, `K=4: 80.6%`, `K=16: 87.3%` zero-shot), and `high`/`max` reasoning effort drives deeper decomposition and negative-claim verification across repositories.
+  - `8×512K Q8` (**4M total KV tokens**, `~120.6 GiB` base host RAM, `split=149`, measured live on G4 at **`C=1: 66.7 t/s`, `C=4: 102.2 t/s`, `C=8: 101.1 wall / 111.8 t/s server`**, `13.3–15.2 t/s` per peer across 8 simultaneous sessions) preserves full `Q8` KV fidelity and gives enough KV headroom for 8–16 peers without evicting prefixes (use `--peers 4 --effort low` anytime you want maximum tok/s throughput instead).
 - **Hot-swappable sessions & kernel-enforced read-only isolation:** `bin/hydra-up` keeps the G4 server warm (`globalTTL: 0`); every `bin/hydra-chat` run creates a fresh disposable `/tmp/hydra-session-*` workspace, binds every requested repository **read-only via `bwrap`** at both the workspace mountpoint and real host path (so peers cannot mutate your repos), auto-discovers the G4 endpoint/peer count/context window, and leaves G4 warm when you exit.
 
 ## Audio-Video Generation (`Pika-H3-Flex` & `Minimax-h3 Singularity V3`)
