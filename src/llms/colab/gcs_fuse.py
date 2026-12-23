@@ -1,8 +1,10 @@
 """Source-agnostic zero-disk FUSE streaming mount for direct-to-VRAM/RAM model loading.
 
-Supports both:
+Supports:
   - Hugging Face (`source="hf"`): uses `HF_XET_HIGH_PERFORMANCE=1` (`hf_hub_download`) / range-curl
     straight into a rolling `/dev/shm` RAM buffer (zero GCS cost, zero local disk I/O).
+  - Google Drive (`source="gdrive"`): lists a Drive folder and streams files via parallel range-curl
+    into `/dev/shm` using colab-cli's OAuth2 token (`GDRIVE_ACCESS_TOKEN` / `GDRIVE_QUOTA_PROJECT`).
   - GCS (`source="gcs"`): uses 16-way parallel range-curl into `/dev/shm`.
 
 Behavior:
@@ -66,6 +68,9 @@ class RollingStreamFS(Operations):
         bucket: str = "",
         prefix: str = "",
         gcs_token: str = "",
+        gdrive_folder_id: str = "",
+        gdrive_token: str = "",
+        gdrive_token_file: str = "",
         quota_project: str = "",
         shm_dir: Path,
         shm_budget_bytes: int,
@@ -87,6 +92,9 @@ class RollingStreamFS(Operations):
         if self.prefix and not self.prefix.endswith("/"):
             self.prefix += "/"
         self.gcs_token = gcs_token
+        self.gdrive_folder_id = gdrive_folder_id
+        self.gdrive_token = gdrive_token
+        self.gdrive_token_file = gdrive_token_file
         self.quota_project = quota_project
         self.shm_dir = shm_dir
         self.shm_dir.mkdir(parents=True, exist_ok=True)
@@ -122,9 +130,24 @@ class RollingStreamFS(Operations):
             reaper = threading.Thread(target=self._idle_reaper_loop, daemon=True)
             reaper.start()
 
+    def _gdrive_bearer(self) -> str:
+        if self.gdrive_token_file:
+            try:
+                tok = Path(self.gdrive_token_file).read_text(encoding="utf-8").strip()
+                if tok:
+                    return tok
+            except OSError:
+                pass
+        return self.gdrive_token
+
     def _auth_headers(self) -> dict[str, str]:
         if self.source == "gcs":
             h = {"Authorization": f"Bearer {self.gcs_token}"}
+            if self.quota_project:
+                h["X-Goog-User-Project"] = self.quota_project
+            return h
+        if self.source == "gdrive":
+            h = {"Authorization": f"Bearer {self._gdrive_bearer()}"}
             if self.quota_project:
                 h["X-Goog-User-Project"] = self.quota_project
             return h
@@ -140,6 +163,9 @@ class RollingStreamFS(Operations):
             enc_b = urllib.parse.quote(self.bucket, safe="")
             enc_o = urllib.parse.quote(meta["object"], safe="")
             return f"https://storage.googleapis.com/storage/v1/b/{enc_b}/o/{enc_o}?alt=media"
+        if self.source == "gdrive":
+            enc_id = urllib.parse.quote(meta["file_id"], safe="")
+            return f"https://www.googleapis.com/drive/v3/files/{enc_id}?alt=media"
         enc_rev = urllib.parse.quote(self.revision, safe="")
         enc_rel = urllib.parse.quote(meta["rel"], safe="/")
         return f"https://huggingface.co/{self.repo}/resolve/{enc_rev}/{enc_rel}"
@@ -168,6 +194,33 @@ class RollingStreamFS(Operations):
                     if not rel or rel.endswith("/"):
                         continue
                     self._register_file(rel, {"object": item["name"], "rel": rel, "size": int(item.get("size", 0))})
+                pt = data.get("nextPageToken")
+                if not pt:
+                    break
+        elif self.source == "gdrive":
+            if not self.gdrive_folder_id:
+                raise ValueError("gdrive source requires --gdrive-folder-id")
+            pt = None
+            while True:
+                qs = {
+                    "q": f"'{self.gdrive_folder_id}' in parents and trashed = false",
+                    "fields": "files(id,name,size,mimeType),nextPageToken",
+                    "pageSize": "200",
+                }
+                if pt:
+                    qs["pageToken"] = pt
+                url = "https://www.googleapis.com/drive/v3/files?" + urllib.parse.urlencode(qs)
+                req = urllib.request.Request(url, headers=self._auth_headers())
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                for item in data.get("files") or []:
+                    if item.get("mimeType") == "application/vnd.google-apps.folder":
+                        continue
+                    rel = item.get("name")
+                    size = item.get("size")
+                    if not rel or size is None:
+                        continue
+                    self._register_file(rel, {"file_id": item["id"], "rel": rel, "size": int(size)})
                 pt = data.get("nextPageToken")
                 if not pt:
                     break
@@ -215,7 +268,12 @@ class RollingStreamFS(Operations):
             if meta["size"] > self.small_file_bytes and f not in self._headers
         )
         total_gib = sum(m["size"] for m in self.files.values()) / (1024**3)
-        label = f"gs://{self.bucket}/{self.prefix}" if self.source == "gcs" else f"hf://{self.repo}@{self.revision}"
+        if self.source == "gcs":
+            label = f"gs://{self.bucket}/{self.prefix}"
+        elif self.source == "gdrive":
+            label = f"gdrive://{self.gdrive_folder_id}"
+        else:
+            label = f"hf://{self.repo}@{self.revision}"
         print(
             f"[stream-fuse] indexed {len(self.files)} files ({total_gib:.2f} GiB, {len(self.shard_order)} shards) from {label}",
             flush=True,
@@ -361,7 +419,8 @@ class RollingStreamFS(Operations):
         fd = os.open(tmp, os.O_CREAT | os.O_TRUNC | os.O_RDWR, 0o600)
         try:
             os.ftruncate(fd, size)
-            n_slices = min(self.range_workers, max(1, (size + 64 * 1024**2 - 1) // (64 * 1024**2)))
+            max_workers = min(self.range_workers, 8) if self.source == "gdrive" else self.range_workers
+            n_slices = min(max_workers, max(1, (size + 64 * 1024**2 - 1) // (64 * 1024**2)))
             step = (size + n_slices - 1) // n_slices
 
             def fetch_slice(idx: int) -> None:
@@ -551,16 +610,6 @@ class RollingStreamFS(Operations):
         return 0
 
     def read(self, path, length, offset, fh):
-        target = self.symlinks.get(path)
-        if target is not None:
-            return {
-                "st_mode": stat.S_IFLNK | 0o777,
-                "st_nlink": 1,
-                "st_size": len(target.encode("utf-8")),
-                "st_atime": now,
-                "st_mtime": now,
-                "st_ctime": now,
-            }
         meta = self.files.get(path)
         if meta is None:
             raise FuseOSError(errno.ENOENT)
@@ -584,11 +633,13 @@ class RollingStreamFS(Operations):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", choices=("hf", "gcs"), required=True)
+    ap.add_argument("--source", choices=("hf", "gcs", "gdrive"), required=True)
     ap.add_argument("--repo", default="")
     ap.add_argument("--revision", default="main")
     ap.add_argument("--bucket", default="")
     ap.add_argument("--prefix", default="")
+    ap.add_argument("--gdrive-folder-id", default="")
+    ap.add_argument("--gdrive-token-file", default="")
     ap.add_argument("--mountpoint", required=True)
     ap.add_argument("--shm-dir", default="/dev/shm/llms-stream-fuse")
     ap.add_argument("--shm-budget-gib", type=float, default=24.0)
@@ -611,6 +662,12 @@ def main():
         rel, target = item.split("=", 1)
         symlinks[rel.lstrip("/")] = target
 
+    quota_project = (
+        os.environ.get("GDRIVE_QUOTA_PROJECT", "")
+        if args.source == "gdrive"
+        else os.environ.get("GCS_QUOTA_PROJECT", "")
+    ) or os.environ.get("LLMS_GCP_QUOTA_PROJECT", "")
+
     Path(args.mountpoint).mkdir(parents=True, exist_ok=True)
     fs = RollingStreamFS(
         source=args.source,
@@ -620,7 +677,10 @@ def main():
         bucket=args.bucket,
         prefix=args.prefix,
         gcs_token=os.environ.get("GCS_ACCESS_TOKEN", ""),
-        quota_project=os.environ.get("GCS_QUOTA_PROJECT", ""),
+        gdrive_folder_id=args.gdrive_folder_id,
+        gdrive_token=os.environ.get("GDRIVE_ACCESS_TOKEN", ""),
+        gdrive_token_file=args.gdrive_token_file,
+        quota_project=quota_project,
         shm_dir=Path(args.shm_dir),
         shm_budget_bytes=int(args.shm_budget_gib * 1024**3),
         min_free_ram_bytes=int(args.min_free_ram_gib * 1024**3),
@@ -648,6 +708,8 @@ def remote_stream_fuse_mount_script(
     revision: str = "main",
     bucket: str = "",
     prefix: str = "",
+    gdrive_folder_id: str = "",
+    gdrive_token_file: str = "",
     remote_root: str = "/content/colab-llms",
     shm_budget_gib: float = DEFAULT_SHM_BUDGET_GIB,
     prefetch_ahead: int = DEFAULT_PREFETCH_AHEAD,
@@ -655,7 +717,7 @@ def remote_stream_fuse_mount_script(
     overrides: dict[str, str] | None = None,
     symlinks: dict[str, str] | None = None,
 ) -> str:
-    """Return a bash snippet that mounts an HF repo or GCS prefix via zero-disk /dev/shm FUSE."""
+    """Return a bash snippet that mounts an HF repo, Google Drive folder, or GCS prefix via zero-disk /dev/shm FUSE."""
     py = shlex.quote(f"{remote_root}/.venv/bin/python")
     daemon_py = f"{remote_root}/bin/stream-fuse-mount.py"
     log_path = f"{remote_root}/logs/stream-fuse-{Path(mountpoint).name}.log"
@@ -672,6 +734,11 @@ def remote_stream_fuse_mount_script(
     if source == "hf":
         cmd_parts += [f"--repo {shlex.quote(repo)}", f"--revision {shlex.quote(revision or 'main')}"]
         label = f"hf://{repo}@{revision or 'main'}"
+    elif source == "gdrive":
+        cmd_parts += [f"--gdrive-folder-id {shlex.quote(gdrive_folder_id)}"]
+        if gdrive_token_file:
+            cmd_parts += [f"--gdrive-token-file {shlex.quote(gdrive_token_file)}"]
+        label = f"gdrive://{gdrive_folder_id}"
     else:
         norm_prefix = prefix.lstrip("/")
         if norm_prefix and not norm_prefix.endswith("/"):

@@ -483,7 +483,8 @@ def model_prepare_script(
 
     overrides = KNOWN_TOKENIZER_OVERRIDES.get(target.variant.repo or "")
     engram_spec = KNOWN_ENGRAM_SHARDS.get(target.variant.repo or "")
-    if gcs_stream and target.variant.format == "exl3" and target.variant.repo:
+    has_gdrive_folder = bool(target.variant.gdrive_folder_id)
+    if gcs_stream and target.variant.format == "exl3" and (target.variant.repo or has_gdrive_folder):
         prefix_parts = []
         symlinks: dict[str, str] | None = None
         if engram_spec:
@@ -493,11 +494,20 @@ def model_prepare_script(
                 _engram_download_snippet(engram_repo, engram_files, engram_dir, f"{remote_root}/.venv/bin/python")
             )
             symlinks = {f: f"{engram_dir}/{f}" for f in engram_files}
-        if gcs_bucket:
+        if gcs_bucket and target.variant.repo:
             mount_script = remote_stream_fuse_mount_script(
                 source="gcs",
                 bucket=gcs_bucket,
                 prefix=model_gcs_prefix(target.variant.repo),
+                mountpoint=models_dir,
+                remote_root=remote_root,
+                overrides=overrides,
+                symlinks=symlinks,
+            )
+        elif has_gdrive_folder and not target.variant.repo:
+            mount_script = remote_stream_fuse_mount_script(
+                source="gdrive",
+                gdrive_folder_id=target.variant.gdrive_folder_id,
                 mountpoint=models_dir,
                 remote_root=remote_root,
                 overrides=overrides,
@@ -523,55 +533,102 @@ def model_prepare_script(
         "export HF_XET_HIGH_PERFORMANCE=1",
     ]
     if target.variant.format == "exl3":
-        if gcs_bucket and target.variant.repo:
-            pull_script = remote_gcs_pull_script(
-                gcs_bucket,
-                model_gcs_prefix(target.variant.repo),
-                models_dir,
-                workers=gcs_workers,
-                python_bin=f"{remote_root}/.venv/bin/python",
-            )
+        if has_gdrive_folder and not target.variant.repo:
             lines += [
-                "GCS_OK=0",
-                "if [[ -n \"${GCS_ACCESS_TOKEN:-}\" ]]; then",
-                "    set +e",
-                pull_script,
-                "    GCS_RC=$?",
-                "    set -e",
-                "    if [[ \"$GCS_RC\" -eq 0 ]]; then",
-                "        GCS_OK=1",
-                "    else",
-                "        echo \"[pull] GCS cache miss/incomplete (rc=$GCS_RC), falling back to Hugging Face\"",
-                "    fi",
-                "fi",
-                "if [[ \"$GCS_OK\" -eq 0 ]]; then",
+                f"{py} - <<'PY'",
+                "import concurrent.futures, json, os, subprocess, time, urllib.parse, urllib.request",
+                "from pathlib import Path",
+                "tok = os.environ.get('GDRIVE_ACCESS_TOKEN', '')",
+                "qp = os.environ.get('GDRIVE_QUOTA_PROJECT') or os.environ.get('LLMS_GCP_QUOTA_PROJECT', '')",
+                "if not tok:",
+                "    raise SystemExit('GDRIVE_ACCESS_TOKEN is required to pull Google Drive EXL3 model')",
+                "hdrs = {'Authorization': f'Bearer {tok}'}",
+                "if qp: hdrs['X-Goog-User-Project'] = qp",
+                f"folder_id = {target.variant.gdrive_folder_id!r}",
+                f"root = Path({models_dir!r})",
+                "files = []",
+                "pt = None",
+                "while True:",
+                "    qs = {'q': f\"'{folder_id}' in parents and trashed = false\", 'fields': 'files(id,name,size,mimeType),nextPageToken', 'pageSize': '200'}",
+                "    if pt: qs['pageToken'] = pt",
+                "    url = 'https://www.googleapis.com/drive/v3/files?' + urllib.parse.urlencode(qs)",
+                "    data = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers=hdrs), timeout=30).read())",
+                "    for it in data.get('files') or []:",
+                "        if it.get('mimeType') != 'application/vnd.google-apps.folder' and it.get('size') is not None:",
+                "            files.append((it['id'], it['name'], int(it['size'])))",
+                "    pt = data.get('nextPageToken')",
+                "    if not pt: break",
+                "def pull_one(item):",
+                "    fid, name, sz = item",
+                "    dst = root / name",
+                "    if dst.is_file() and dst.stat().st_size == sz:",
+                "        return",
+                "    tmp = root / (name + '.part')",
+                "    url = f'https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(fid, safe=\"\")}?alt=media'",
+                "    cmd = ['curl', '-fsSL', '--retry', '4', '--retry-delay', '2', '-H', f'Authorization: Bearer {tok}']",
+                "    if qp: cmd += ['-H', f'X-Goog-User-Project: {qp}']",
+                "    cmd += ['-o', str(tmp), url]",
+                "    t0 = time.monotonic()",
+                "    subprocess.run(cmd, check=True)",
+                "    tmp.replace(dst)",
+                "    rate = (sz / (1024**2)) / max(0.05, time.monotonic() - t0)",
+                "    print(f'[gdrive-pull] {name} ({sz / (1024**3):.2f} GiB, {rate:.1f} MiB/s)', flush=True)",
+                "with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:",
+                "    list(ex.map(pull_one, files))",
+                "total = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())",
+                "print(f'[gdrive-pull] complete: {len(files)} files, {total / (1024**3):.2f} GiB', flush=True)",
+                "PY",
             ]
-        lines += [
-            f"{py} - <<'PY'",
-            "import os, threading, time",
-            "from pathlib import Path",
-            "from huggingface_hub import snapshot_download",
-            f"root = Path({models_dir!r})",
-            "stop = threading.Event()",
-            "def monitor():",
-            "    prev_b, prev_t = 0, time.monotonic()",
-            "    while not stop.wait(10.0):",
-            "        cur_b = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())",
-            "        now = time.monotonic()",
-            "        rate = (cur_b - prev_b) / max(0.1, now - prev_t) / (1024**2)",
-            "        print(f'[pull] {cur_b / (1024**3):.2f} GiB on disk ({rate:.1f} MiB/s)', flush=True)",
-            "        prev_b, prev_t = cur_b, now",
-            "t = threading.Thread(target=monitor, daemon=True); t.start()",
-            "try:",
-            f"    snapshot_download(repo_id={target.variant.repo!r}, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r})",
-            "finally:",
-            "    stop.set()",
-            "total = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())",
-            "print(f'[pull] complete: {total / (1024**3):.2f} GiB', flush=True)",
-            "PY",
-        ]
-        if gcs_bucket and target.variant.repo:
-            lines.append("fi")
+        else:
+            if gcs_bucket and target.variant.repo:
+                pull_script = remote_gcs_pull_script(
+                    gcs_bucket,
+                    model_gcs_prefix(target.variant.repo),
+                    models_dir,
+                    workers=gcs_workers,
+                    python_bin=f"{remote_root}/.venv/bin/python",
+                )
+                lines += [
+                    "GCS_OK=0",
+                    "if [[ -n \"${GCS_ACCESS_TOKEN:-}\" ]]; then",
+                    "    set +e",
+                    pull_script,
+                    "    GCS_RC=$?",
+                    "    set -e",
+                    "    if [[ \"$GCS_RC\" -eq 0 ]]; then",
+                    "        GCS_OK=1",
+                    "    else",
+                    "        echo \"[pull] GCS cache miss/incomplete (rc=$GCS_RC), falling back to Hugging Face\"",
+                    "    fi",
+                    "fi",
+                    "if [[ \"$GCS_OK\" -eq 0 ]]; then",
+                ]
+            lines += [
+                f"{py} - <<'PY'",
+                "import os, threading, time",
+                "from pathlib import Path",
+                "from huggingface_hub import snapshot_download",
+                f"root = Path({models_dir!r})",
+                "stop = threading.Event()",
+                "def monitor():",
+                "    prev_b, prev_t = 0, time.monotonic()",
+                "    while not stop.wait(10.0):",
+                "        cur_b = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())",
+                "        now = time.monotonic()",
+                "        rate = (cur_b - prev_b) / max(0.1, now - prev_t) / (1024**2)",
+                "        print(f'[pull] {cur_b / (1024**3):.2f} GiB on disk ({rate:.1f} MiB/s)', flush=True)",
+                "        prev_b, prev_t = cur_b, now",
+                "t = threading.Thread(target=monitor, daemon=True); t.start()",
+                "try:",
+                f"    snapshot_download(repo_id={target.variant.repo!r}, revision={target.variant.revision or 'main'!r}, local_dir={models_dir!r})",
+                "finally:",
+                "    stop.set()",
+                "total = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())",
+                "print(f'[pull] complete: {total / (1024**3):.2f} GiB', flush=True)",
+                "PY",
+            ]
+            if gcs_bucket and target.variant.repo:
+                lines.append("fi")
         if overrides:
             for rel, url in overrides.items():
                 dest_override = f"{models_dir}/{rel.lstrip('/')}"

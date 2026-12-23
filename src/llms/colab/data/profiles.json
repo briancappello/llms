@@ -106,7 +106,7 @@
       "arch": "glm5_next",
       "basalt_model_id": "glm5next",
       "trained_ctx": 1048576,
-      "default_ctx": 262144,
+      "default_ctx": 524288,
       "output_tokens": 32768,
       "n_routed_experts": 288,
       "kv_kib_per_token_q8": 12.03,
@@ -115,8 +115,30 @@
         "field": "reasoning_effort",
         "default": "max"
       },
-      "default_quant": "gguf:q4-k-xl",
+      "default_quant": "exl3:4bpw-mtp",
       "variants": {
+        "exl3:4bpw-mtp": {
+          "format": "exl3",
+          "quant": "EXL3-4.05bpw-h6-MTP",
+          "repo": "",
+          "revision": "main",
+          "gdrive_folder": "colab-llms-cache/hydra-1-flash-exl3-4.05bpw-h6-mtp",
+          "gdrive_folder_id": "1HJUrnwYpxMldzadorX8KfJ52dxzjG6cO",
+          "engines": ["exllamav3"],
+          "disk_gib": 153.9,
+          "non_expert_gib": 8.2,
+          "min_vram_gib": 56.0,
+          "total_mem_gib": 162.0,
+          "cpu_moe_split_experts": 145,
+          "has_mtp": true,
+          "abliterated": false,
+          "env": {
+            "EXL3_MOE_PINNED_ARENA": "1",
+            "EXL3_MOE_CPU_SPREAD": "1",
+            "EXL3_MOE_CPU_PROMOTE": "16"
+          },
+          "notes": "Self-converted 4.05bpw mul1 EXL3 (head 6bpw, layer-45 MTP 4bpw, vision 6bpw; 153.85 GiB) stored in Google Drive; streams via zero-disk /dev/shm FUSE on ExLlamaV3 + TabbyAPI (65.8-70.3 t/s C=1, 76.6-85.4 t/s C=4, 72-81% MTP acceptance)."
+        },
         "gguf:q4-k-xl": {
           "format": "gguf",
           "quant": "Q4_K_XL",

@@ -175,6 +175,28 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
             self.assertTrue(plan.ok)
             self.assertEqual(plan.targets[0].engine.id, "llama.cpp")
 
+    def test_hydra_default_uses_exl3_mtp_on_exllamav3_via_gdrive(self):
+        plan = plan_provision(
+            self.catalog,
+            [Selection(model="hydra", ctx=524288, parallel=4)],
+        )
+        self.assertTrue(plan.ok, plan.errors)
+        target = plan.targets[0]
+        self.assertEqual(target.engine.id, "exllamav3")
+        self.assertEqual(target.variant.id, "exl3:4bpw-mtp")
+        self.assertEqual(target.variant.gdrive_folder_id, "1HJUrnwYpxMldzadorX8KfJ52dxzjG6cO")
+        self.assertTrue(target.variant.has_mtp)
+        self.assertEqual(target.ctx, 524288)
+        self.assertEqual(target.parallel, 4)
+        configs = render_engine_run_configs(plan)
+        tabby = yaml.safe_load(configs["/content/colab-llms/config/exllamav3/hydra-1-flash.yml"])
+        self.assertEqual(tabby["model"]["served_model_name"], "hydra-1-flash")
+        self.assertEqual(tabby["model"]["max_batch_size"], 4)
+        self.assertEqual(tabby["model"]["sparse_kv_sysmem_layers"], 999)
+        self.assertEqual(tabby["draft_model"]["draft_mode"], "mtp")
+        self.assertEqual(tabby["draft_model"]["draft_num_tokens"], 3)
+        self.assertEqual(tabby["draft_model"]["draft_max_rows"], 12)
+
     def test_hydra_q4_k_xl_on_maya_fits_g4_ram_resident_with_parallel_peers(self):
         plan = plan_provision(
             self.catalog,

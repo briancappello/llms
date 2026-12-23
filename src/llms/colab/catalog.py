@@ -78,6 +78,8 @@ class QuantVariant:
     total_mem_gib: float
     non_expert_gib: float = 0.0
     file: str | None = None
+    gdrive_folder: str = ""
+    gdrive_folder_id: str = ""
     cpu_moe_split_experts: int | None = None
     has_mtp: bool = False
     abliterated: bool = False
@@ -186,6 +188,8 @@ class Catalog:
                             "quant": v.quant,
                             "repo": v.repo,
                             "revision": v.revision,
+                            "gdrive_folder": v.gdrive_folder,
+                            "gdrive_folder_id": v.gdrive_folder_id,
                             "engines": list(v.engines),
                             "disk_gib": v.disk_gib,
                             "min_vram_gib": v.min_vram_gib,
@@ -236,6 +240,8 @@ def _parse_variant(variant_id: str, data: dict) -> QuantVariant:
         total_mem_gib=float(data.get("total_mem_gib", 0.0)),
         non_expert_gib=float(data.get("non_expert_gib", 0.0)),
         file=data.get("file"),
+        gdrive_folder=data.get("gdrive_folder", ""),
+        gdrive_folder_id=data.get("gdrive_folder_id", ""),
         cpu_moe_split_experts=int(split) if split is not None else None,
         has_mtp=bool(data.get("has_mtp", False)),
         abliterated=bool(data.get("abliterated", False)),

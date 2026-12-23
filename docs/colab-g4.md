@@ -87,9 +87,9 @@ simultaneous sessions**, **MoE pinned-RAM expert streaming**, **sparse KV system
 offload** (`sparse_kv_sysmem_layers=999`), **MTP + hybrid code-edit drafting**, and
 **Q8 KV cache**:
 
-- **Perplexity Hydra 1 Flash 321B-A18B** (`hydra`, default `gguf:q4-k-xl` on `maya`):
-  - `Xylolabs/hydra-1-flash-GGUF` `Q4_K_XL` (`182.2 GiB`, Mean KL `0.109`), indexed in place via Project Maya's `tools/iq_pack.py --compat-bf16` (no `experts.bin` copy) and served with `--glm-ram-resident --kv-streaming on --expert-cache auto --parallel 4` so all weights stay exclusively in VRAM + pinned RAM with zero disk reads during inference.
-  - Also supports `gguf:iq4-xs` (`143.1 GiB`) and `basalt:nvfp4` (`Xylolabs/hydra-1-flash-Basalt`, `173.6 GiB`, single-slot).
+- **Perplexity Hydra 1 Flash 321B-A18B** (`hydra`, default `exl3:4bpw-mtp` on `exllamav3`):
+  - Self-converted 4.05 bpw `mul1` EXL3 (head 6 bpw, native layer-45 MTP 4 bpw, vision 6 bpw; `153.85 GiB` across 23 shards) stored in Google Drive (`colab-llms-cache/hydra-1-flash-exl3-4.05bpw-h6-mtp`). Streams directly from Google Drive into VRAM + pinned RAM via zero-disk `/dev/shm` FUSE (`--stream --gdrive-cache`) with `mtp=3, dyn=0.35, dmr=12, 4×512K Q8 KV`.
+  - Also supports `gguf:q4-k-xl` (`Xylolabs/hydra-1-flash-GGUF`, `182.2 GiB`) and `gguf:iq4-xs` (`143.1 GiB`) on `maya` (`hydra@maya`).
 - **GLM-5.3-Flash** (`glm`, default `exl3:4bpw-ablit`):
   - `MikeRoz/GLM-5.3-Flash-Uncensored-4.05bpw-h6-exl3` (public 4.05 bpw `mul1` uncensored EXL3 + native MTP, 153.8 GiB; auto-splits cold experts into pinned RAM while keeping ~140+ hot experts/layer + 16 promote-on-miss slots in VRAM).
   - Also supports gated abliterated alternatives (`exl3:4bpw-tensorfold-ablit`, `exl3:4bpw-cyber`) when `HF_TOKEN` has repo access, or `exl3:sc-4.10bpw` (`turboderp/GLM-5.3-Flash-exl3`).
@@ -161,6 +161,7 @@ offload (`sparse_kv_sysmem_layers=999`), 23 physical CPU MoE threads, and direct
 
 | Model | Variant | Tuned Config (`4×512K`) | Load Time (`--stream`) | Prefill (`8K / 16K / 32K / 64K`) | `betterbench --quick` C=1 Median | Concurrency Agg (`C=1 / 2 / 4 / 8`) | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Perplexity Hydra-1-Flash** (321B-A18B) | `exl3:4bpw-mtp` (153.85 GiB, Drive) | `split=145`, `mtp=3`, `dyn=0.35`, `dmr=12`, `chunk=4096` | ~5–8m (0 disk via `--stream`) | `2,012 (20K) / 2,957 (40K) t/s` | `65.8–70.3 t/s` (`66–73%` MTP acc) | `C=4 coding: 76.6 wall / 85.4 t/s server` (`80.9%` MTP acc; 4-peer `hydra`: `141s`, `72.1%` acc) | Live G4 validated |
 | **GLM-5.3-Flash** (320B-A18B) | `exl3:4bpw-ablit` (153.8 GiB) | `split=140`, `mtp=3`, `dyn=0.35`, `dmr=12`, `chunk=4096` | ~5m (0 disk) | `1,709 / 2,065 / 2,250 / 2,382 t/s` | `64.5 t/s` (`code: 62.8`, `file_edit: 67.0`, `json: 72.9`, `summ: 76.8`) | `58.1 / 67.4 / 78.7 / 79.7 t/s` (peak coding C=4: `97.2` wall / `113.3 t/s` sum) | [JSON](../results/betterbench/glm-5.3-flash-4x512k-tuned.json) · [HTML](../results/betterbench/glm-5.3-flash-4x512k-tuned.html) |
 | **NemoChonk-Flash** (422B-A24B) | `exl3:3.5bpw` (184.0 GiB) | `split=372`, `mtp=5`, `dyn=0.25`, `dmr=12`, Tekken tokenizer/template overrides | `620.5s` (0 disk) | `1,757 / 2,129 / 2,340 / 2,458 t/s` | `48.3 t/s` (`code: 46.6`, `file_edit: 57.6`, `json: 59.8`, `math: 60.3`) | `44.7 / 53.1 / 67.5 / 67.1 t/s` (peak coding C=4: `98.4` wall / `119.5 t/s` sum) | [JSON](../results/betterbench/nemochonk-flash-4x512k-tuned.json) · [HTML](../results/betterbench/nemochonk-flash-4x512k-tuned.html) |
 | **DeepSeek-V4.1-Flash** (rev 1214) | `exl3:2.9bpw-ablit` (198.3 GiB core + 189.1 GiB FP8 Engram) | `split=248`, `EXL3_SKIP_ENGRAM_COPY=1`, Engram disk symlinks | `340.7s` (peak `1,709 MiB/s`) | **~73–85 t/s** cold (disk-IOPS bound) | Warm `C=1: 67–73 t/s` | Warm `C=4: 80–96 t/s` | Not recommended on Colab G4 (see below) |

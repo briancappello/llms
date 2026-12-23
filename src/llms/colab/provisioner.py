@@ -453,12 +453,18 @@ def provision(
     model_env: dict[str, str] = {}
     if options.hf_token:
         model_env["HF_TOKEN"] = options.hf_token
-    if options.gcs_bucket:
+    needs_gdrive_model = any(t.variant.gdrive_folder_id for t in plan.targets)
+    if options.gcs_bucket or needs_gdrive_model:
         if google_token is None:
             google_token = get_access_token()
+    if options.gcs_bucket and google_token:
         model_env["GCS_ACCESS_TOKEN"] = google_token
         if quota_project:
             model_env["GCS_QUOTA_PROJECT"] = quota_project
+    if needs_gdrive_model and google_token:
+        model_env["GDRIVE_ACCESS_TOKEN"] = google_token
+        if quota_project:
+            model_env["GDRIVE_QUOTA_PROJECT"] = quota_project
     for target in plan.targets:
         log(f"      model: {target.entry_name} ({target.variant.id} on {target.engine.id})")
         transport.exec(

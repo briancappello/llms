@@ -126,6 +126,45 @@ class ColabProvisionerTests(unittest.TestCase):
         self.assertIn("convert.py", script)
         self.assertIn("-name '*.gguf' -delete", script)
 
+    def test_model_prepare_script_for_gdrive_exl3_streaming_and_disk_pull(self):
+        from llms.colab.gcs_fuse import build_stream_fuse_daemon_script
+
+        compile(build_stream_fuse_daemon_script(), "stream-fuse-mount.py", "exec")
+        plan = plan_provision(self.catalog, [Selection(model="hydra-1-flash")])
+        target = plan.targets[0]
+        stream_script = model_prepare_script(target, remote_root="/content/colab-llms", gcs_stream=True)
+        self.assertIn("--source gdrive", stream_script)
+        self.assertIn("--gdrive-folder-id 1HJUrnwYpxMldzadorX8KfJ52dxzjG6cO", stream_script)
+        self.assertIn("stream-fuse-mount.py", stream_script)
+
+        disk_script = model_prepare_script(target, remote_root="/content/colab-llms", gcs_stream=False)
+        self.assertIn("gdrive-pull", disk_script)
+        self.assertIn("1HJUrnwYpxMldzadorX8KfJ52dxzjG6cO", disk_script)
+
+    def test_provision_passes_gdrive_token_for_gdrive_hosted_exl3_model(self):
+        cfg = self.root / "llms-cfg-gdrive"
+        fake = FakeTransport(self.g4_probe)
+        opts = ProvisionOptions(
+            session="g4-gdrive",
+            config_dir=cfg,
+            tunnel_mode="none",
+            gcs_stream=True,
+            gdrive_cache=False,
+            gcp_quota_project="demo-qp",
+        )
+        with patch("llms.colab.provisioner.get_access_token", return_value="tok-123"):
+            provision(
+                self.catalog,
+                [Selection(model="hydra-1-flash")],
+                fake,
+                opts,
+                log=lambda *_: None,
+            )
+        model_calls = [(s, e) for s, e in fake.scripts if "--source gdrive" in s]
+        self.assertEqual(len(model_calls), 1)
+        self.assertEqual(model_calls[0][1]["GDRIVE_ACCESS_TOKEN"], "tok-123")
+        self.assertEqual(model_calls[0][1]["GDRIVE_QUOTA_PROJECT"], "demo-qp")
+
     def test_model_prepare_script_for_maya_indexes_gguf_in_place(self):
         plan = plan_provision(
             self.catalog,
