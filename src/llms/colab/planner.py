@@ -412,6 +412,8 @@ def _engine_settings_entry(remote_root: str, engine: EngineSpec, extra_env: dict
     if engine.id == "exllamav3":
         env["EXL3_MOE_ARENA_HUGEPAGE"] = "0"
         env["EXL3_MOE_CPU_PROMOTE_BUDGET"] = "8"
+        env["EXL3_MOE_CPU_PROMOTE_INTERVAL"] = "4"
+        env["EXL3_MOE_CPU_SPLIT_AUTO"] = "1"
     env.update(extra_env)
     if env:
         spec["env"] = env

@@ -286,11 +286,15 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertEqual(tabby["model"]["shared_chunk_size"], 8192)
         swap = yaml.safe_load(plan.rendered_swap_yaml)
         env = swap["models"]["hydra-1-flash"]["env"]
-        self.assertIn("EXL3_MOE_CPU_PROMOTE=2", env)
+        self.assertIn("EXL3_MOE_CPU_PROMOTE=1", env)
         self.assertIn("EXL3_MOE_CPU_PROMOTE_BUDGET=8", env)
+        self.assertIn("EXL3_MOE_CPU_PROMOTE_INTERVAL=4", env)
+        self.assertIn("EXL3_MOE_CPU_SPLIT_AUTO=1", env)
         script = engine_install_script(t.engine, remote_root=plan.remote_root, hardware=plan.hardware)
         self.assertIn("expert_stats.json", script)
         self.assertIn("exllamav3', 'expert_stats'", script)
+        self.assertIn("EXL3_MOE_CPU_SPLIT_AUTO", script)
+        self.assertIn("EXL3_MOE_CPU_PROMOTE_INTERVAL", script)
 
     def test_cpu_only_host_sets_gpu_memory_mib_none(self):
         cpu_hw = HardwareSpec(
