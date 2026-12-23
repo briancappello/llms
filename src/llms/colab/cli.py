@@ -362,9 +362,10 @@ def handle_colab(args, colab_parser: argparse.ArgumentParser) -> int:
                 conv = " + convert->.basalt" if t.needs_basalt_convert else ""
                 split = f" cpu_moe_split={t.cpu_moe_split_experts}" if t.cpu_moe_split_experts else ""
                 ablit = " [ablit]" if t.variant.abliterated else ""
+                ram = f" ram~{t.fit.estimated_host_ram_gib:.1f}G" if t.fit.estimated_host_ram_gib > 0 else ""
                 print(
                     f"  - {t.entry_name}: {t.profile.id} @ {t.engine.id} ({t.variant.id}{ablit}{conv}) "
-                    f"{t.parallel}x{t.ctx // 1024}K {t.kv_mode} KV~{t.fit.estimated_kv_gib:.1f}G "
+                    f"{t.parallel}x{t.ctx // 1024}K {t.kv_mode} KV~{t.fit.estimated_kv_gib:.1f}G{ram} "
                     f"mem~{t.fit.estimated_total_mem_gib:.1f}G disk~{t.fit.required_disk_gib:.1f}G{split} fit={t.fit.status}"
                 )
             for w in plan.warnings:

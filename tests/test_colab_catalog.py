@@ -76,7 +76,10 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertTrue(tabby["model"]["cpu_moe_pinned_arena"])
         self.assertEqual(tabby["draft_model"]["draft_mode"], "mtp")
         self.assertEqual(tabby["draft_model"]["hybrid_draft_tokens"], 16)
-        self.assertEqual(tabby["memory"]["sysmem_kv_cache"], 32768)
+        # 4x1M Q8 on 177 GiB G4 uses ~120 GiB host RAM (MoE + sparse KV), so sysmem caches
+        # auto-scale below 32 GiB to keep OS/FUSE headroom.
+        self.assertGreater(tabby["memory"]["sysmem_kv_cache"], 0)
+        self.assertLessEqual(tabby["memory"]["sysmem_kv_cache"], 24576)
 
         plan_768 = plan_provision(self.catalog, [Selection(model="glm", engine="exllamav3", ctx=786432, parallel=4)])
         self.assertTrue(plan_768.ok)
@@ -295,6 +298,38 @@ class ColabCatalogAndPlannerTests(unittest.TestCase):
         self.assertIn("exllamav3', 'expert_stats'", script)
         self.assertIn("EXL3_MOE_CPU_SPLIT_AUTO", script)
         self.assertIn("EXL3_MOE_CPU_PROMOTE_INTERVAL", script)
+
+    def test_host_ram_overflow_and_sysmem_cache_scaling_across_all_validated_archs(self):
+        # 8x1M Q8 exceeds 159 GiB usable host RAM (177 GiB - 18 GiB OS/FUSE reserve) on all three validated
+        # flash architectures (hydra-1-flash, glm-5.3-flash, nemochonk-flash) and must fail closed.
+        for model in ("hydra", "glm-5.3-flash", "nemochonk-flash"):
+            plan_8x1m_q8 = plan_provision(
+                self.catalog,
+                [Selection(model=model, engine="exllamav3", ctx=1048576, parallel=8, kv_mode="Q8")],
+            )
+            self.assertFalse(plan_8x1m_q8.ok, f"{model} 8x1M Q8 should fail closed on host RAM overflow")
+            self.assertEqual(plan_8x1m_q8.targets[0].fit.status, "overflow")
+            self.assertTrue(any("host RAM overflow" in e for e in plan_8x1m_q8.errors))
+            self.assertTrue(any("draft_max_rows=12" in w for w in plan_8x1m_q8.warnings))
+
+            # 8x1M Q4 and 4x1M Q8 / 8x512K Q8 fit with auto-scaled sysmem caches for every validated model.
+            for ctx, par, kv in ((1048576, 8, "Q4"), (1048576, 4, "Q8"), (524288, 8, "Q8")):
+                plan_ok = plan_provision(
+                    self.catalog,
+                    [Selection(model=model, engine="exllamav3", ctx=ctx, parallel=par, kv_mode=kv)],
+                )
+                self.assertTrue(plan_ok.ok, f"{model} {par}x{ctx // 1024}K {kv} should fit: {plan_ok.errors}")
+                tabby = build_tabby_config(plan_ok.remote_root, plan_ok.targets[0])
+                self.assertLess(tabby["memory"]["sysmem_kv_cache"], 32768)
+                self.assertGreater(tabby["memory"]["sysmem_kv_cache"], 0)
+                self.assertLess(tabby["memory"]["sysmem_recurrent_cache"], 16384)
+
+        # Default Hydra 4x512K Q8 has >60 GiB host RAM headroom and retains full 32 GiB / 16 GiB caches.
+        plan_default = plan_provision(self.catalog, [Selection(model="hydra", engine="exllamav3")])
+        self.assertTrue(plan_default.ok)
+        tabby_def = build_tabby_config(plan_default.remote_root, plan_default.targets[0])
+        self.assertEqual(tabby_def["memory"]["sysmem_kv_cache"], 32768)
+        self.assertEqual(tabby_def["memory"]["sysmem_recurrent_cache"], 16384)
 
     def test_cpu_only_host_sets_gpu_memory_mib_none(self):
         cpu_hw = HardwareSpec(

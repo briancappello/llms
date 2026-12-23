@@ -104,6 +104,7 @@ class FitReport:
     needs_source_build_for_glibc: bool
     warnings: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+    estimated_host_ram_gib: float = 0.0
 
     @property
     def ok(self) -> bool:
@@ -220,6 +221,62 @@ def parse_target_spec(spec: str) -> Selection:
 
 
 SPARSE_KV_FAMILIES = frozenset({"glm5next", "mistral5", "deepseek41"})
+HOST_RAM_RESERVE_GIB = 18.0  # ~10 GiB OS/Python/TabbyAPI/CUDA host overhead + ~8 GiB min FUSE /dev/shm shard headroom
+
+
+def estimate_host_ram_gib(
+    profile: ModelProfile,
+    engine: EngineSpec,
+    variant: QuantVariant,
+    hardware: HardwareSpec,
+    *,
+    estimated_kv_gib: float,
+    cpu_moe_split_experts: int | None = None,
+    sparse_kv_sysmem_layers: int = 0,
+) -> tuple[float, float]:
+    """Return ``(cpu_weights_ram_gib, host_kv_ram_gib)`` required in system RAM."""
+    if engine.id == "mock":
+        return 0.0, 0.0
+
+    if variant.format == "exl3" and engine.id == "exllamav3":
+        if cpu_moe_split_experts and cpu_moe_split_experts > 0 and profile.n_routed_experts > 0:
+            dense_gib = variant.non_expert_gib if variant.non_expert_gib > 0 else max(8.5, variant.disk_gib * 0.06)
+            moe_total_gib = max(0.0, variant.disk_gib - dense_gib)
+            try:
+                spares = max(0, int((variant.env or {}).get("EXL3_MOE_CPU_PROMOTE", "0")))
+            except ValueError:
+                spares = 0
+            worker_experts = min(profile.n_routed_experts, cpu_moe_split_experts + spares)
+            cpu_weights_gib = moe_total_gib * (worker_experts / profile.n_routed_experts)
+        else:
+            cpu_weights_gib = max(0.0, variant.disk_gib - max(0.0, hardware.vram_gib - 8.0))
+        host_kv_gib = estimated_kv_gib * 0.93 if sparse_kv_sysmem_layers > 0 else 0.0
+        return round(cpu_weights_gib, 1), round(host_kv_gib, 1)
+
+    cpu_weights_gib = max(0.0, variant.total_mem_gib - max(0.0, hardware.vram_gib - 8.0))
+    host_kv_gib = estimated_kv_gib if engine.id == "maya" else 0.0
+    return round(cpu_weights_gib, 1), round(host_kv_gib, 1)
+
+
+def auto_sysmem_caches_mib(
+    hardware_ram_gib: float,
+    base_host_ram_gib: float,
+    requested_kv_mib: int,
+    requested_rec_mib: int,
+) -> tuple[int, int]:
+    """Scale default TabbyAPI sysmem KV/recurrent caches to fit remaining host RAM headroom."""
+    if hardware_ram_gib <= 0 or requested_kv_mib != 32768 or requested_rec_mib != 16384:
+        return requested_kv_mib, requested_rec_mib
+
+    usable_ram = max(0.0, hardware_ram_gib - HOST_RAM_RESERVE_GIB)
+    headroom_gib = max(0.0, usable_ram - base_host_ram_gib)
+    if headroom_gib >= 56.0:
+        return requested_kv_mib, requested_rec_mib
+
+    budget_gib = headroom_gib * 0.55
+    kv_gib = min(32, max(0, int(budget_gib * (2.0 / 3.0))))
+    rec_gib = min(16, max(0, int(budget_gib * (1.0 / 3.0))))
+    return kv_gib * 1024, rec_gib * 1024
 
 
 def auto_cpu_moe_split(
@@ -264,6 +321,8 @@ def evaluate_fit(
     parallel: int,
     kv_mode: str = DEFAULT_KV_MODE,
     keep_gguf_after_convert: bool = False,
+    cpu_moe_split_experts: int | None = None,
+    sparse_kv_sysmem_layers: int = 0,
 ) -> FitReport:
     needs_convert = engine.id == "basalt" and variant.format == "gguf"
     disk_multiplier = 2.05 if needs_convert else 1.05
@@ -274,6 +333,31 @@ def evaluate_fit(
     if engine.id == "mock":
         kv_gib = 0.0
     total_mem_gib = round(variant.total_mem_gib + kv_gib, 1)
+
+    eff_sparse_kv = sparse_kv_sysmem_layers
+    if eff_sparse_kv == 0 and engine.id == "exllamav3" and profile.family in SPARSE_KV_FAMILIES and variant.disk_gib > hardware.vram_gib:
+        eff_sparse_kv = 999
+    eff_cpu_split = (
+        cpu_moe_split_experts
+        if cpu_moe_split_experts is not None
+        else auto_cpu_moe_split(
+            profile,
+            variant,
+            hardware,
+            estimated_kv_gib=kv_gib,
+            sparse_kv_sysmem_layers=eff_sparse_kv,
+        )
+    )
+    cpu_weights_ram_gib, host_kv_ram_gib = estimate_host_ram_gib(
+        profile,
+        engine,
+        variant,
+        hardware,
+        estimated_kv_gib=kv_gib,
+        cpu_moe_split_experts=eff_cpu_split,
+        sparse_kv_sysmem_layers=eff_sparse_kv,
+    )
+    base_host_ram_gib = round(cpu_weights_ram_gib + host_kv_ram_gib, 1)
 
     warnings = []
     errors = []
@@ -310,12 +394,34 @@ def evaluate_fit(
         )
 
     total_capacity = hardware.vram_gib + hardware.ram_gib * 0.92
+    physical_total = hardware.vram_gib + hardware.ram_gib
     if variant.min_vram_gib > hardware.vram_gib:
         errors.append(
             f"VRAM shortfall: {variant.id} needs >= {variant.min_vram_gib:.1f} GiB VRAM, "
             f"host has {hardware.vram_gib:.1f} GiB"
         )
-    if total_mem_gib > total_capacity:
+
+    usable_host_ram = max(0.0, hardware.ram_gib - HOST_RAM_RESERVE_GIB)
+    if engine.id != "mock" and hardware.ram_gib > 0 and base_host_ram_gib > usable_host_ram:
+        errors.append(
+            f"host RAM overflow for {variant.id} ({parallel}x{ctx // 1024}K {kv_mode}): "
+            f"CPU weights (~{cpu_weights_ram_gib:.1f} GiB) + offloaded KV (~{host_kv_ram_gib:.1f} GiB) = "
+            f"~{base_host_ram_gib:.1f} GiB exceeds usable host RAM ({usable_host_ram:.1f} GiB of "
+            f"{hardware.ram_gib:.1f} GiB, reserving {HOST_RAM_RESERVE_GIB:.0f} GiB for OS/runtime); "
+            f"reduce --parallel/--ctx or use --kv-mode Q4/Q6"
+        )
+    elif engine.id != "mock" and hardware.ram_gib > 0 and base_host_ram_gib > usable_host_ram * 0.86:
+        warnings.append(
+            f"tight host RAM (~{base_host_ram_gib:.1f} GiB of {usable_host_ram:.1f} GiB usable host RAM); "
+            f"sysmem caches will be scaled down; consider --kv-mode Q6/Q4 or fewer sessions"
+        )
+
+    if engine.id != "mock" and physical_total > 0 and total_mem_gib > physical_total:
+        errors.append(
+            f"memory overflow: weights + {parallel}x{ctx // 1024}K {kv_mode} KV (~{total_mem_gib:.1f} GiB) "
+            f"exceed physical VRAM+RAM ({physical_total:.1f} GiB); reduce --parallel/--ctx or use --kv-mode Q4/Q6"
+        )
+    elif total_mem_gib > total_capacity:
         warnings.append(
             f"weights + {parallel}x{ctx // 1024}K {kv_mode} KV (~{total_mem_gib:.1f} GiB) exceed "
             f"VRAM+RAM budget ({total_capacity:.1f} GiB); consider --ctx 768k or --kv-mode 8,6"
@@ -323,7 +429,7 @@ def evaluate_fit(
     elif total_mem_gib > total_capacity * 0.90:
         warnings.append(
             f"tight memory budget (~{total_mem_gib:.1f} GiB of {total_capacity:.1f} GiB VRAM+RAM); "
-            "if OOM occurs under 4x load, drop to --ctx 768k or --kv-mode 8,6"
+            "if OOM occurs under load, reduce --ctx/--parallel or use --kv-mode Q6/Q4"
         )
 
     if errors:
@@ -350,6 +456,7 @@ def evaluate_fit(
         needs_source_build_for_glibc=needs_source_build,
         warnings=tuple(warnings),
         errors=tuple(errors),
+        estimated_host_ram_gib=base_host_ram_gib,
     )
 
 
@@ -534,6 +641,9 @@ def plan_provision(
             entry_name = f"{entry_name}-{len(seen_names) + 1}"
         seen_names.add(entry_name)
 
+        sparse_kv_layers = sel.sparse_kv_sysmem_layers
+        if sparse_kv_layers == 0 and engine.id == "exllamav3" and profile.family in SPARSE_KV_FAMILIES and variant.disk_gib > hardware.vram_gib:
+            sparse_kv_layers = 999
         fit = evaluate_fit(
             profile,
             engine,
@@ -543,10 +653,9 @@ def plan_provision(
             parallel=parallel,
             kv_mode=sel.kv_mode,
             keep_gguf_after_convert=sel.keep_gguf_after_convert,
+            cpu_moe_split_experts=sel.cpu_moe_split_experts,
+            sparse_kv_sysmem_layers=sparse_kv_layers,
         )
-        sparse_kv_layers = sel.sparse_kv_sysmem_layers
-        if sparse_kv_layers == 0 and engine.id == "exllamav3" and profile.family in SPARSE_KV_FAMILIES and variant.disk_gib > hardware.vram_gib:
-            sparse_kv_layers = 999
         cpu_split = (
             sel.cpu_moe_split_experts
             if sel.cpu_moe_split_experts is not None
@@ -561,17 +670,21 @@ def plan_provision(
         total_disk_gib += fit.required_disk_gib
         all_warnings.extend(fit.warnings)
         all_errors.extend(fit.errors)
+        if engine.id == "exllamav3" and sel.enable_mtp and variant.has_mtp and parallel > 6:
+            all_warnings.append(
+                f"MTP drafting pauses when >6 sessions decode simultaneously (draft_max_rows=12, parallel={parallel})"
+            )
 
         engines_used[engine.id] = engine
         engine_envs.setdefault(engine.id, {}).update(variant.env)
         if sparse_kv_layers > 0 and engine.id == "exllamav3":
             engine_envs[engine.id]["EXL3_SPARSE_KV_SYSMEM_LAYERS"] = str(sparse_kv_layers)
-        if sel.sysmem_kv_cache_mib == 32768 and variant.total_mem_gib >= 180.0 and hardware.ram_gib > 0 and hardware.ram_gib < 256.0:
-            eff_sysmem_kv = 8192
-            eff_sysmem_rec = min(sel.sysmem_recurrent_cache_mib, 4096)
-        else:
-            eff_sysmem_kv = sel.sysmem_kv_cache_mib
-            eff_sysmem_rec = sel.sysmem_recurrent_cache_mib
+        eff_sysmem_kv, eff_sysmem_rec = auto_sysmem_caches_mib(
+            hardware.ram_gib,
+            fit.estimated_host_ram_gib,
+            sel.sysmem_kv_cache_mib,
+            sel.sysmem_recurrent_cache_mib,
+        )
         resolved_targets.append(
             ResolvedTarget(
                 entry_name=entry_name,
