@@ -720,7 +720,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     ap.add_argument("--plain", action="store_true", help="Disable live split-pane TUI (useful with --run or piping)")
     ap.add_argument("--search", action="store_true", help="Enable web retrieval (requires PERPLEXITY_API_KEY)")
     ap.add_argument("--steps", type=int, default=100, help="Max model calls per peer (default: 100)")
-    ap.add_argument("--deadline", type=int, default=1800, help="Wall-clock timeout per turn in seconds (default: 1800)")
+    ap.add_argument("--deadline", type=int, default=3600, help="Wall-clock timeout per turn in seconds (default: 3600)")
     ap.add_argument("--system-prompt-file", type=Path, default=None, help="Optional extra instructions appended to the cross-repo prompt")
     ap.add_argument("--log-dir", type=Path, default=None, help="Directory to persist hydra transcripts, events, and usage")
     ap.add_argument("--workspace", type=Path, default=None, help="Use a specific workspace directory instead of a temp dir (implies --keep-workspace)")
