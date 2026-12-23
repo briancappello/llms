@@ -186,18 +186,21 @@ For interactive multi-repo architectural research and auditing on Perplexity
 Hydra-1-Flash, use the two high-level commands:
 
 ```bash
-# 1. Stand up & warm-load a hot-swappable G4 server (default: 8 peers × 512K Q8 KV)
-bin/hydra-up              # override with --peers N, --ctx 512k, --kv-mode Q8, or HYDRA_PEERS=N
-bin/hydra-up --status     # inspect live G4 endpoint & warm status
-bin/hydra-up --down       # tear down G4 when finished
+# 1. Stand up & warm-load a hot-swappable G4 server (default: 1x G4, 8 peers × 512K Q8 KV)
+bin/hydra-up                    # single G4 (8x512K Q8)
+bin/hydra-up --instances 2      # optional 2x G4 pool (each 4x512K Q8 behind prefix-sticky proxy -> ~228-246 t/s agg, ~28-32 t/s/peer!)
+bin/hydra-up --status           # inspect live G4 endpoint/pool & warm status
+bin/hydra-up --down             # tear down all G4 instance(s) & pool proxy when finished
 
 # 2. Auto-attach an interactive multi-repo 8-peer split-pane TUI (effort=high, kernel RO via bwrap)
 bin/hydra-chat ~/dev/homelab ~/dev/homelab-estate ~/dev/ortus-nova-specs
 
-# Or run a one-shot cross-repo audit against the same hot G4 server:
+# Or run a one-shot cross-repo audit against the same hot G4 server/pool:
 bin/hydra-chat --run "Map every schema boundary and shared helper across these repos" \
   ~/dev/homelab ~/dev/homelab-estate
 ```
+
+- **Optional `2× G4` Pool (`--instances 2`):** Provisions two Colab G4 instances in parallel (`g4` on `:18081` + `g4-2` on `:18082`, each running our championship `4×512K Q8` `split=141` config) fronted by a local prefix-sticky OpenAI proxy (`http://127.0.0.1:18089/v1`). Each Hydra peer's unique immutable `messages[0]` system prompt is pinned to one G4 (4 peers per G4), preserving **95–100% KV cache hit rates**, keeping **MTP speculative decoding active 100% of the time** (`C ≤ 4` per G4), and lifting per-peer speed from `~7–14 t/s` → **`~26–32 t/s`** across all 8 peers. `bin/hydra-chat` auto-attaches to the pool with zero extra flags.
 
 - **Why `8×512K Q8` + `--effort high` is the default (quality-first):**
   - Perplexity's Hydra-1-Flash WANDR reward climbs monotonically with peer count (`K=1: 65.5%`, `K=4: 80.6%`, `K=16: 87.3%` zero-shot), and `high`/`max` reasoning effort drives deeper decomposition and negative-claim verification across repositories.

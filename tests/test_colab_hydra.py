@@ -159,6 +159,7 @@ class HydraWorkflowTests(unittest.TestCase):
                         provisioned_ctx=524288,
                         loaded=True,
                         reachable=True,
+                        instances=1,
                     ),
                 ),
                 mock.patch("sys.stdout", buf),
@@ -174,6 +175,141 @@ class HydraWorkflowTests(unittest.TestCase):
             self.assertIn("--allow-shell", out)
             self.assertIn("--no-search", out)
             self.assertIn("Audit contracts", out)
+
+
+    def test_sticky_proxy_balances_8_peers_4_and_4_with_100pct_affinity_and_sse(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import threading
+        import urllib.request
+        from llms.colab.sticky_proxy import PoolBackend, create_sticky_server
+
+        def start_mock_backend(name: str, loaded: bool):
+            seen = []
+
+            class H(BaseHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+
+                def do_GET(self):
+                    if self.path == "/v1/models":
+                        raw = json.dumps({
+                            "object": "list",
+                            "data": [{"id": "hydra-1-flash", "status": {"value": "loaded" if loaded else "unloaded"}}],
+                        }).encode()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(raw)))
+                        self.end_headers()
+                        self.wfile.write(raw)
+
+                def do_POST(self):
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+                    sys_msg = body["messages"][0]["content"]
+                    seen.append(sys_msg)
+                    sse = (
+                        f'data: {json.dumps({"backend": name, "peer": sys_msg})}\n\n'
+                        "data: [DONE]\n\n"
+                    ).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(sse)))
+                    self.end_headers()
+                    self.wfile.write(sse)
+
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            return srv, seen
+
+        b1, seen1 = start_mock_backend("g4", True)
+        b2, seen2 = start_mock_backend("g4-2", True)
+        proxy, router = create_sticky_server(
+            "127.0.0.1",
+            0,
+            [
+                PoolBackend(name="g4", base_url=f"http://127.0.0.1:{b1.server_port}/v1", slots=4),
+                PoolBackend(name="g4-2", base_url=f"http://127.0.0.1:{b2.server_port}/v1", slots=4),
+            ],
+        )
+        pt = threading.Thread(target=proxy.serve_forever, daemon=True)
+        pt.start()
+        try:
+            proxy_url = f"http://127.0.0.1:{proxy.server_port}"
+            # 1. Aggregated /v1/models reports loaded when both backends are loaded
+            with urllib.request.urlopen(f"{proxy_url}/v1/models", timeout=5) as r:
+                mdata = json.loads(r.read().decode())
+            self.assertEqual(mdata["data"][0]["status"]["value"], "loaded")
+
+            # 2. Send 8 distinct peers x 3 turns each -> must balance 4+4 with 100% sticky affinity
+            peer_backend = {}
+            for turn in range(3):
+                for p_idx in range(8):
+                    payload = {
+                        "model": "hydra-1-flash",
+                        "stream": True,
+                        "messages": [
+                            {"role": "system", "content": f"You are peer_{p_idx} in a Hydra team."},
+                            {"role": "user", "content": f"Turn {turn} question"},
+                        ],
+                    }
+                    req = urllib.request.Request(
+                        f"{proxy_url}/v1/chat/completions",
+                        data=json.dumps(payload).encode(),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        be = resp.headers.get("X-Hydra-Backend")
+                        txt = resp.read().decode()
+                    self.assertIn("data: [DONE]", txt)
+                    self.assertIn(f'"backend": "{be}"', txt)
+                    if p_idx in peer_backend:
+                        self.assertEqual(peer_backend[p_idx], be, f"peer_{p_idx} switched backend on turn {turn}!")
+                    else:
+                        peer_backend[p_idx] = be
+
+            snap = router.snapshot()
+            assigned = [b["assigned_peers"] for b in snap["backends"]]
+            self.assertEqual(assigned, [4, 4])
+            self.assertEqual(len(seen1), 12)
+            self.assertEqual(len(seen2), 12)
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            b1.shutdown()
+            b1.server_close()
+            b2.shutdown()
+            b2.server_close()
+
+    def test_discover_endpoint_prefers_live_multi_instance_pool(self):
+        from llms.colab.hydra import instance_session_names, save_pool_state
+
+        self.assertEqual(instance_session_names("g4", 1), ["g4"])
+        self.assertEqual(instance_session_names("g4", 2), ["g4", "g4-2"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp)
+            save_pool_state(
+                cfg,
+                "g4",
+                {
+                    "session": "g4",
+                    "base_url": "http://127.0.0.1:18089/v1",
+                    "instances": 2,
+                    "sessions": ["g4", "g4-2"],
+                    "peers": 8,
+                    "ctx": 524288,
+                },
+            )
+            ep = discover_hydra_endpoint(
+                session="g4",
+                config_dir=cfg,
+                probe_fn=lambda url, api_key="": (True, [{"id": "hydra-1-flash", "status": {"value": "loaded"}}]),
+            )
+            self.assertEqual(ep.base_url, "http://127.0.0.1:18089/v1")
+            self.assertEqual(ep.instances, 2)
+            self.assertEqual(ep.provisioned_peers, 8)
+            self.assertEqual(ep.backend_sessions, ("g4", "g4-2"))
+            self.assertTrue(ep.loaded)
 
 
 if __name__ == "__main__":
