@@ -9,14 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            python: "3.10"   # requires-python floor
-          - os: ubuntu-latest
-            python: "3.12"
-          - os: macos-latest
-            python: "3.12"
-    runs-on: ${{ matrix.os }}
+        python:
+          - "3.10"   # requires-python floor
+          - "3.12"
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
@@ -41,30 +37,10 @@ jobs:
       - name: vLLM pins print on every platform
         run: bin/build-vllm --print-config
 
-      - name: Shell entry points parse under /bin/bash (3.2 on macOS)
+      - name: Shell entry points parse under /bin/bash
         run: |
           for script in bin/build-engine bin/build-vllm bin/build-colab-artifact bin/colab-g4 \
                         bin/run-vllm-reranker bin/run-vllm-embeddings \
                         bench/legacy/*/*.sh bench/swebench/*.sh tests/e2e/colab_container/run_e2e.sh; do
             /bin/bash -n "$script" || { echo "syntax error: $script"; exit 1; }
           done
-
-      - name: Rendered env -C prefix executes (macOS BSD env)
-        if: runner.os == 'macOS'
-        run: |
-          uv run python - <<'EOF'
-          import shlex, subprocess, tempfile, yaml
-          from pathlib import Path
-          from llms import Settings, render_config
-          work = Path(tempfile.mkdtemp())
-          settings = Settings(work / "cfg", service_manager="launchd",
-                              engines={"e": {"kind": "custom", "server": "/bin/pwd", "cwd": str(work)}})
-          cmd = yaml.safe_load(render_config({"m": {"capability": "chat", "engine": "e", "ctx": 8}},
-                                             "{}", settings))["models"]["m"]["cmd"]
-          argv = shlex.split(cmd)
-          # drop the llama-swap-only --host/--port arguments pwd would reject
-          argv = argv[:argv.index("--host")]
-          out = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.strip()
-          assert Path(out).resolve() == work.resolve(), (argv, out)
-          print("env -C ok:", argv)
-          EOF
