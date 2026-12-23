@@ -4,9 +4,10 @@
 # Policy (strictly enforced):
 #   - Exactly ONE Colab image exists: `colab-blackwell-cu13-glibc<ver>.tar.gz`.
 #   - Supports NVIDIA Blackwell GPUs ONLY (sm_100+ / sm_120; default `100;120`).
-#   - Contains ALL inference engines (`exllamav3`+`tabbyAPI`, `maya`, `llama.cpp`,
-#     `basalt`), `llama-swap`, `llms` CLI/source, configs, scripts, patches, and
-#     development/benchmarking tooling in one self-contained prefix.
+#   - Contains ALL multi-session concurrent inference engines (`exllamav3`+`tabbyAPI`,
+#     `maya`, `llama.cpp`), `llama-swap`, `llms` CLI/source, configs, scripts,
+#     patches, and development/benchmarking tooling in one self-contained prefix.
+#     (Single-slot engines like Basalt are intentionally excluded.)
 #   - Built on Colab G4 by default (`--on-colab`), never on localhost unless
 #     `--local-container` is explicitly requested.
 #
@@ -54,7 +55,7 @@ if [[ -f "$REPO_DIR/.env" ]]; then
 fi
 
 ARTIFACT_KEY="colab-blackwell-cu13"
-ENGINES="exllamav3,maya,llama.cpp,basalt"
+ENGINES="exllamav3,maya,llama.cpp"
 BUILD_TARGET="colab-g4"
 SESSION="g4"
 GPU="G4"
@@ -328,56 +329,16 @@ if [[ ! -x "$STAGE/engines/llama.cpp/bin/llama-server" ]]; then
     cp -a "$SRC_DIR/opt/llama.cpp-colab-cuda"/. "$STAGE/engines/llama.cpp/"
 fi
 
-# 6. Engine: Basalt CUDA Blackwell (sm_100;120)
-BASALT_DIR="$STAGE/engines/basalt"
-mkdir -p "$BASALT_DIR/wheels"
-if [[ ! -x "$BASALT_DIR/bin/basalt" ]]; then
-    if [[ ! -d "$SRC_DIR/basalt/.git" ]]; then
-        git clone --depth 1 https://github.com/jesdga95/basalt "$SRC_DIR/basalt"
-    fi
-    # Basalt compiles peer-arch kernels separately (sm_120) and expects a semicolon-separated BASALT_MODELS list.
-    BASALT_MODELS_CMAKE="${BASALT_MODELS//,/;}"
-    cmake -S "$SRC_DIR/basalt" -B "$SRC_DIR/basalt/build" -G Ninja \
-        -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_CUDA_ARCHITECTURES=120 \
-        -DBASALT_MODELS="$BASALT_MODELS_CMAKE"
-    cmake --build "$SRC_DIR/basalt/build" -j"$(nproc)"
-    for item in bin serve tools data requirements.txt pyproject.toml uv.lock; do
-        if [[ -e "$SRC_DIR/basalt/$item" ]]; then
-            cp -a "$SRC_DIR/basalt/$item" "$BASALT_DIR/"
-        fi
-    done
-fi
-if [[ ! -x "$BASALT_DIR/.venv/bin/python" ]]; then
-    uv venv --python 3.12 "$BASALT_DIR/.venv"
-fi
-uv pip install --python "$BASALT_DIR/.venv/bin/python" pip >/dev/null
-if ! ls "$BASALT_DIR/wheels"/*.whl >/dev/null 2>&1; then
-    if [[ -f "$BASALT_DIR/requirements.txt" ]]; then
-        "$BASALT_DIR/.venv/bin/python" -m pip download --dest "$BASALT_DIR/wheels" -r "$BASALT_DIR/requirements.txt" || true
-    elif [[ -f "$BASALT_DIR/pyproject.toml" ]]; then
-        "$BASALT_DIR/.venv/bin/python" -m pip download --dest "$BASALT_DIR/wheels" "$BASALT_DIR" || true
-    fi
-fi
-if ls "$BASALT_DIR/wheels"/*.whl >/dev/null 2>&1; then
-    uv pip install --python "$BASALT_DIR/.venv/bin/python" --no-index --no-deps "$BASALT_DIR"/wheels/*.whl || true
-fi
-cat <<'\''EOF'\'' > "$BASALT_DIR/run-basalt.sh"
-#!/usr/bin/env bash
-set -euo pipefail
-DIR="$(cd "$(dirname "$0")" && pwd -P)"
-cd "$DIR"
-exec "$DIR/bin/basalt" serve "$@"
-EOF
-chmod +x "$BASALT_DIR/run-basalt.sh"
+# Clean out single-slot engines if left behind from an earlier scratch build
+rm -rf "$STAGE/engines/basalt"
 
-# 7. Unified offline post-restore script + manifest
+# 6. Unified offline post-restore script + manifest
 cat <<'\''EOF'\'' > "$STAGE/post-restore.sh"
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="${1:?}"
 export PATH="$HOME/.local/bin:$PATH"
-for eng in exllamav3 maya basalt; do
+for eng in exllamav3 maya; do
     if [[ -d "$ROOT/engines/$eng/wheels" ]] && ls "$ROOT/engines/$eng/wheels"/*.whl >/dev/null 2>&1; then
         if [[ ! -x "$ROOT/engines/$eng/.venv/bin/python" ]]; then
             uv venv --python 3.12 "$ROOT/engines/$eng/.venv"
@@ -397,7 +358,7 @@ info = {
     "cuda_archs": [a for a in arch.split(";") if a],
     "glibc": glibc,
     "build_target": target,
-    "engines": ["exllamav3", "maya", "llama.cpp", "basalt"],
+    "engines": ["exllamav3", "maya", "llama.cpp"],
     "includes": ["bin", "config", "llms-src", "patches", "bench", "tools", "post-restore.sh"],
     "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
 }

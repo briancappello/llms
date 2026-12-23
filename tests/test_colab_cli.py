@@ -57,7 +57,7 @@ class ColabCliTests(unittest.TestCase):
         self.assertIn("artifact_key=colab-blackwell-cu13", res.stdout)
         self.assertIn("arch=100;120", res.stdout)
         self.assertIn("build_target=colab-g4", res.stdout)
-        self.assertIn("engines=exllamav3,maya,llama.cpp,basalt", res.stdout)
+        self.assertIn("engines=exllamav3,maya,llama.cpp", res.stdout)
 
         # Strictly enforce ONE unified Colab Blackwell image (reject per-engine & non-Blackwell builds).
         res_split = subprocess.run(

@@ -12,7 +12,7 @@ DEFAULT_PROFILES_PATH = Path(__file__).resolve().parent / "data" / "profiles.jso
 UNIFIED_COLAB_ARTIFACT_KEY = "colab-blackwell-cu13"
 BLACKWELL_MIN_CC = 100
 BLACKWELL_CUDA_ARCHS = ("100", "120")
-UNIFIED_COLAB_ENGINES = ("exllamav3", "maya", "llama.cpp", "basalt")
+UNIFIED_COLAB_ENGINES = ("exllamav3", "maya", "llama.cpp")
 
 
 def parse_compute_capability(raw: str) -> int | None:

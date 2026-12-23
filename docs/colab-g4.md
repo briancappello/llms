@@ -68,7 +68,7 @@ There is **strictly ONE image/artifact** for Google Colab across this entire rep
 - **Supported GPUs (Blackwell NVIDIA only):** `sm_100;sm_120` (e.g., Colab G4 RTX PRO 6000 Blackwell `sm_120`, B200/GB200 `sm_100`). Non-Blackwell GPUs (`sm_75` T4, `sm_80` A100, `sm_89` L4, `sm_90` H100) are rejected mechanically by `llms colab` and `bin/build-colab-artifact`.
 - **No per-engine or per-model images:** Every non-`mock` engine in `src/llms/colab/data/profiles.json` MUST declare `"artifact_key": "colab-blackwell-cu13"` (enforced at catalog load time and in unit tests). `bin/build-colab-artifact` refuses per-engine image targets (`exllamav3`, `maya`, `llama.cpp`, `basalt`, `strata`).
 - **Complete batteries-included payload:** The single unified image unpacks directly into `/content/colab-llms` and includes:
-  - **All inference engines** (compiled for Blackwell `sm_100;sm_120` with offline Python wheelhouses): `exllamav3` + `tabbyAPI` (with local patches baked), `maya` (`mw00/project-maya`), `llama.cpp`, and `basalt`
+  - **All multi-session concurrent inference engines** (compiled for Blackwell `sm_100;sm_120` with offline Python wheelhouses): `exllamav3` + `tabbyAPI` (with local patches baked), `maya` (`mw00/project-maya`), and `llama.cpp` *(single-slot engines like Basalt are intentionally excluded)*
   - **Orchestration & scripts:** `llama-swap`, `llms` CLI/package (`llms-src/`), `bin/*` (`build-engine`, `colab-g4`, `colab-video`, `space-audit`), `config/*`, `patches/*`
   - **Development & benchmarking tooling:** `bench/`, `tools/`, `uv`, `cmake`, `ninja`, `post-restore.sh`, and `ARTIFACT_INFO.json`
 - **Build on Colab G4 (not localhost):** Always build the unified image natively on a Colab G4 Blackwell VM rather than on localhost:
@@ -80,7 +80,7 @@ bin/build-colab-artifact --on-colab -s g4 --pull
 
 ---
 
-## Primary Target Stack: Unified Colab Blackwell Engines (`ExLlamaV3`, `Project Maya`, `llama.cpp`, `Basalt`)
+## Primary Target Stack: Unified Colab Blackwell Engines (`ExLlamaV3`, `Project Maya`, `llama.cpp`)
 
 Default configuration is tuned for **long-context agentic coding** with **4
 simultaneous sessions**, **MoE pinned-RAM expert streaming**, **sparse KV system-RAM
@@ -117,7 +117,7 @@ bin/colab-g4 plan nemochonk --ctx 512k --parallel 4 --show-engine-config
 ### Build the single unified Colab Blackwell image on Colab G4
 
 ```bash
-# Builds all engines (exllamav3, maya, llama.cpp, basalt) + configs + scripts + dev tooling on G4
+# Builds all concurrent Blackwell engines (exllamav3, maya, llama.cpp) + configs + scripts + dev tooling on G4
 bin/build-colab-artifact --on-colab -s g4 --pull
 ```
 
