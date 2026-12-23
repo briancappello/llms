@@ -293,7 +293,7 @@ def engine_install_script(
             f"chmod +x {shlex.quote(f'{target_dir}/run-tabby.sh')}",
         ])
     elif engine.id == "basalt":
-        models_arg = ",".join(sorted(set(m for m in basalt_models if m))) or "all"
+        models_arg = ";".join(sorted(set(m for m in basalt_models if m))) or "all"
         build_block = "\n".join([
             "if [[ \"$CACHE_HIT\" -eq 0 ]]; then",
             f"    mkdir -p {shlex.quote(target_dir)}",

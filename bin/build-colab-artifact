@@ -335,11 +335,12 @@ if [[ ! -x "$BASALT_DIR/bin/basalt" ]]; then
     if [[ ! -d "$SRC_DIR/basalt/.git" ]]; then
         git clone --depth 1 https://github.com/jesdga95/basalt "$SRC_DIR/basalt"
     fi
-    # Basalt compiles peer-arch kernels separately and accepts a single sm_120/sm_121 target.
+    # Basalt compiles peer-arch kernels separately (sm_120) and expects a semicolon-separated BASALT_MODELS list.
+    BASALT_MODELS_CMAKE="${BASALT_MODELS//,/;}"
     cmake -S "$SRC_DIR/basalt" -B "$SRC_DIR/basalt/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CUDA_ARCHITECTURES=120 \
-        -DBASALT_MODELS="$BASALT_MODELS"
+        -DBASALT_MODELS="$BASALT_MODELS_CMAKE"
     cmake --build "$SRC_DIR/basalt/build" -j"$(nproc)"
     for item in bin serve tools data requirements.txt pyproject.toml uv.lock; do
         if [[ -e "$SRC_DIR/basalt/$item" ]]; then
