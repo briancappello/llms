@@ -8,8 +8,9 @@
 #     `maya`, `llama.cpp`), `llama-swap`, `llms` CLI/source, configs, scripts,
 #     patches, and development/benchmarking tooling in one self-contained prefix.
 #     (Single-slot engines like Basalt are intentionally excluded.)
-#   - Built on Colab G4 by default (`--on-colab`), never on localhost unless
-#     `--local-container` is explicitly requested.
+#   - Built on Colab G4 by default (`--on-colab`) and pushed directly from G4
+#     to Google Drive (`colab-llms-cache`) so nothing is downloaded or stored
+#     on localhost (only build scripts live locally).
 #
 # Usage:
 #   build-colab-artifact [options]
@@ -19,15 +20,16 @@
 #   --local-container     Opt-in fallback: build in a local container (not recommended)
 #   -s, --session NAME    Colab session name for --on-colab (default: g4)
 #   --gpu TYPE            Colab GPU type for --on-colab (default: G4)
-#   --quota-project ID    Optional GCP quota project for Colab Public API / GCS
+#   --quota-project ID    Optional GCP quota project for Colab Public API / Drive
 #   --remote-root DIR     Remote root prefix on Colab (default: /content/colab-llms)
 #   --arch LIST           Blackwell CUDA architectures only, >=100 (default: 100;120)
-#   --basalt-models LIST  Comma-separated Basalt models (default: deepseek41,glm5next)
-#   --out-dir DIR         Local output dir when --pull or --local-container is set
-#                         (default: dist/colab-artifacts)
-#   --pull                Copy the built tarball from Colab G4 to --out-dir
+#   --gdrive-folder NAME  Google Drive cache folder (default: colab-llms-cache)
+#   --push-gdrive         Push built image directly from G4 -> Google Drive (default)
+#   --no-push-gdrive      Skip uploading to Google Drive after building on G4
+#   --keep-remote-tar     Keep the packed tarball in /content on G4 after Drive push
 #   --keep-session        Do not stop the Colab session after building (default)
 #   --stop-session        Stop the Colab session after building
+#   --out-dir DIR         Output dir for --local-container only (default: dist/colab-artifacts)
 #   --base-image IMAGE    Container image for --local-container
 #                         (default: docker.io/nvidia/cuda:13.0.1-devel-ubuntu24.04)
 #   --runtime BIN         Container runtime for --local-container: auto, podman, docker
@@ -62,11 +64,12 @@ GPU="G4"
 QUOTA_PROJECT="${LLMS_GCP_QUOTA_PROJECT:-}"
 REMOTE_ROOT="/content/colab-llms"
 ARCH="100;120"
-BASALT_MODELS="deepseek41,glm5next"
+GDRIVE_FOLDER="colab-llms-cache"
+PUSH_GDRIVE=1
+KEEP_REMOTE_TAR=0
 OUT_DIR="$REPO_DIR/dist/colab-artifacts"
 BASE_IMAGE="docker.io/nvidia/cuda:13.0.1-devel-ubuntu24.04"
 RUNTIME="auto"
-PULL_ARTIFACT=0
 STOP_SESSION=0
 PRINT_PLAN=0
 
@@ -83,16 +86,18 @@ while [[ $# -gt 0 ]]; do
         --quota-project)   QUOTA_PROJECT="${2:?}"; shift 2 ;;
         --remote-root)     REMOTE_ROOT="${2:?}"; shift 2 ;;
         --arch)            ARCH="${2:?}"; shift 2 ;;
-        --basalt-models)   BASALT_MODELS="${2:?}"; shift 2 ;;
+        --gdrive-folder)   GDRIVE_FOLDER="${2:?}"; shift 2 ;;
+        --push-gdrive)     PUSH_GDRIVE=1; shift ;;
+        --no-push-gdrive)  PUSH_GDRIVE=0; shift ;;
+        --keep-remote-tar) KEEP_REMOTE_TAR=1; shift ;;
         --out-dir)         OUT_DIR="${2:?}"; shift 2 ;;
-        --pull)            PULL_ARTIFACT=1; shift ;;
         --keep-session)    STOP_SESSION=0; shift ;;
         --stop-session)    STOP_SESSION=1; shift ;;
         --base-image)      BASE_IMAGE="${2:?}"; shift 2 ;;
         --runtime)         RUNTIME="${2:?}"; shift 2 ;;
         --print-plan|--dry-run) PRINT_PLAN=1; shift ;;
         -h|--help)
-            sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *)
             die "unknown option: $1" ;;
@@ -131,7 +136,8 @@ if [[ "$PRINT_PLAN" -eq 1 ]]; then
     printf 'session=%s\n' "$SESSION"
     printf 'gpu=%s\n' "$GPU"
     printf 'remote_root=%s\n' "$REMOTE_ROOT"
-    printf 'basalt_models=%s\n' "$BASALT_MODELS"
+    printf 'push_gdrive=%s\n' "$PUSH_GDRIVE"
+    printf 'gdrive_folder=%s\n' "$GDRIVE_FOLDER"
     printf 'out_dir=%s\n' "$OUT_DIR"
     printf 'base_image=%s\n' "$BASE_IMAGE"
     printf 'runtime=%s\n' "$RUNTIME"
@@ -416,17 +422,19 @@ PY
 
     echo "[build-image] building unified Blackwell image ($ARTIFACT_KEY, arch=$ARCH) on Colab $SESSION"
     ssh "${SSH_OPTS[@]}" root@colab \
-        "ARTIFACT_KEY=$(printf %q "$ARTIFACT_KEY") ARCH=$(printf %q "$ARCH") BASALT_MODELS=$(printf %q "$BASALT_MODELS") BUILD_TARGET=colab-g4 STAGE_DIR=$(printf %q "$REMOTE_ROOT") REPO_SRC=/tmp/llms-image-repo bash -s" \
+        "ARTIFACT_KEY=$(printf %q "$ARTIFACT_KEY") ARCH=$(printf %q "$ARCH") BUILD_TARGET=colab-g4 STAGE_DIR=$(printf %q "$REMOTE_ROOT") REPO_SRC=/tmp/llms-image-repo bash -s" \
         <<< "$UNIFIED_BUILD_BODY"
 
-    if [[ "$PULL_ARTIFACT" -eq 1 ]]; then
-        mkdir -p "$OUT_DIR"
+    if [[ "$PUSH_GDRIVE" -eq 1 ]]; then
         REMOTE_TAR="$(ssh "${SSH_OPTS[@]}" root@colab "ls -1t /content/${ARTIFACT_KEY}-glibc*.tar.gz | head -n1")"
-        LOCAL_TAR="$OUT_DIR/$(basename "$REMOTE_TAR")"
-        echo "[build-image] pulling $REMOTE_TAR -> $LOCAL_TAR"
-        ssh "${SSH_OPTS[@]}" root@colab "cat $(printf %q "$REMOTE_TAR")" > "${LOCAL_TAR}.tmp"
-        mv -f "${LOCAL_TAR}.tmp" "$LOCAL_TAR"
-        ls -lh "$LOCAL_TAR"
+        echo "[build-image] pushing $REMOTE_TAR directly from Colab $SESSION -> Google Drive ($GDRIVE_FOLDER)"
+        GDRIVE_TOKEN="$(uv run --directory "$REPO_DIR" --extra gguf --extra colab python -c "from llms.colab.gdrive import get_access_token; print(get_access_token())")"
+        UPLOAD_PY='import sys; from pathlib import Path; from llms.colab.gdrive import upload_file_resumable; tok = sys.stdin.readline().strip(); res = upload_file_resumable(tok, Path(sys.argv[1]), folder_name=sys.argv[2], quota_project=sys.argv[3] or None, overwrite=True); print("[build-image] uploaded to Google Drive:", res.get("name"), "id=" + str(res.get("id")), "size=" + str(res.get("size")), flush=True)'
+        printf '%s\n' "$GDRIVE_TOKEN" | ssh "${SSH_OPTS[@]}" root@colab \
+            "PYTHONPATH=$(printf %q "$REMOTE_ROOT/llms-src/src") python3 -c $(printf %q "$UPLOAD_PY") $(printf %q "$REMOTE_TAR") $(printf %q "$GDRIVE_FOLDER") $(printf %q "$QUOTA_PROJECT")"
+        if [[ "$KEEP_REMOTE_TAR" -eq 0 ]]; then
+            ssh "${SSH_OPTS[@]}" root@colab "rm -f $(printf %q "$REMOTE_TAR")"
+        fi
     fi
 
     if [[ "$STOP_SESSION" -eq 1 ]]; then
@@ -441,7 +449,6 @@ mkdir -p "$OUT_DIR"
 exec "$RUNTIME" run --rm \
     -e "ARTIFACT_KEY=$ARTIFACT_KEY" \
     -e "ARCH=$ARCH" \
-    -e "BASALT_MODELS=$BASALT_MODELS" \
     -e "BUILD_TARGET=local-container" \
     -e "STAGE_DIR=/tmp/stage" \
     -e "REPO_SRC=/repo" \

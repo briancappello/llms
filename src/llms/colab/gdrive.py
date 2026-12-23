@@ -21,7 +21,7 @@ DEFAULT_CHUNK_BYTES = 32 * 1024 * 1024  # 32 MiB (multiple of 256 KiB required b
 
 def _auth_headers(access_token: str, quota_project: str | None = None) -> dict[str, str]:
     headers = {"Authorization": f"Bearer {access_token}"}
-    proj = quota_project or os.environ.get(DEFAULT_QUOTA_PROJECT_ENV)
+    proj = quota_project or os.environ.get(DEFAULT_QUOTA_PROJECT_ENV) or os.environ.get("LLMS_GCP_QUOTA_PROJECT")
     if proj:
         headers["X-Goog-User-Project"] = proj
     return headers

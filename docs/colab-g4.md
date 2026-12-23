@@ -71,11 +71,11 @@ There is **strictly ONE image/artifact** for Google Colab across this entire rep
   - **All multi-session concurrent inference engines** (compiled for Blackwell `sm_100;sm_120` with offline Python wheelhouses): `exllamav3` + `tabbyAPI` (with local patches baked), `maya` (`mw00/project-maya`), and `llama.cpp` *(single-slot engines like Basalt are intentionally excluded)*
   - **Orchestration & scripts:** `llama-swap`, `llms` CLI/package (`llms-src/`), `bin/*` (`build-engine`, `colab-g4`, `colab-video`, `space-audit`), `config/*`, `patches/*`
   - **Development & benchmarking tooling:** `bench/`, `tools/`, `uv`, `cmake`, `ninja`, `post-restore.sh`, and `ARTIFACT_INFO.json`
-- **Build on Colab G4 (not localhost):** Always build the unified image natively on a Colab G4 Blackwell VM rather than on localhost:
+- **Build on Colab G4 and push directly to Google Drive (nothing stored on localhost):** Always build the unified image natively on a Colab G4 Blackwell VM and upload it straight from G4 to Google Drive (`colab-llms-cache`) so only build scripts live locally:
 
 ```bash
-# Build the single unified Blackwell image on Colab G4 (all engines + configs + scripts + dev tooling)
-bin/build-colab-artifact --on-colab -s g4 --pull
+# Build the single unified Blackwell image on Colab G4 and push G4 -> Google Drive (zero local tarballs)
+bin/build-colab-artifact --on-colab -s g4
 ```
 
 ---
@@ -114,16 +114,17 @@ bin/colab-g4 plan glm --ctx 512k --parallel 4 --show-engine-config
 bin/colab-g4 plan nemochonk --ctx 512k --parallel 4 --show-engine-config
 ```
 
-### Build the single unified Colab Blackwell image on Colab G4
+### Build the single unified Colab Blackwell image on Colab G4 → Google Drive
 
 ```bash
 # Builds all concurrent Blackwell engines (exllamav3, maya, llama.cpp) + configs + scripts + dev tooling on G4
-bin/build-colab-artifact --on-colab -s g4 --pull
+# and pushes colab-blackwell-cu13-glibc2.39.tar.gz straight from G4 -> Google Drive (zero local tarballs)
+bin/build-colab-artifact --on-colab -s g4
 ```
 
-This creates `dist/colab-artifacts/colab-blackwell-cu13-glibc2.39.tar.gz`
-(containing all Blackwell `sm_100;sm_120` engines, offline wheelhouses,
-`llama-swap`, `llms-src`, configs, scripts, patches, and benchmark/dev tooling).
+This uploads `colab-blackwell-cu13-glibc2.39.tar.gz` directly from Colab G4 into
+your Google Drive `colab-llms-cache` folder (restored on future Colab Blackwell
+sessions via `--gdrive-cache`, with nothing stored locally except build scripts).
 
 ### Provision and connect
 
@@ -132,8 +133,8 @@ Default connectivity opens a local SSH tunnel over `colab ssh --proxy-mode`
 `~/.config/llms/endpoints.json` so OpenCode and `pi` auto-discover the models:
 
 ```bash
-# Direct-from-HF zero-disk streaming straight into VRAM/RAM (recommended on Colab G4)
-HF_TOKEN=... bin/colab-g4 up nemochonk -s g4 --ctx 512k --parallel 4 --stream --artifact-dir dist/colab-artifacts
+# Restore unified Blackwell image from Google Drive + direct-from-HF zero-disk streaming (recommended on Colab G4)
+HF_TOKEN=... bin/colab-g4 up nemochonk -s g4 --ctx 512k --parallel 4 --stream --gdrive-cache
 ```
 
 Optional remote HTTPS tunnel fronted by `llama-swap-auth` with an ephemeral
