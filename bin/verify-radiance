@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Verify the single canonical Radiance install against every registered llms model.
+
+Checks:
+  1. <prefix>/bin/radiance exists, is executable, and has no missing shared libs (ldd).
+  2. When --prefix is /opt/radiance, `radiance` on PATH resolves to the same binary.
+  3. settings.json Radiance engines do not override RADIANCE_PREFIX/RADIANCE_HOME to
+     non-canonical locations or point `server` at dev build trees (*/build*, /tmp/*, ~/opt/radiance).
+  4. Every registered model using a run-radiance engine has valid config & model files,
+     no `radiance-home:` override in its YAML, passes `--check`, and passes offline
+     `debug-graph: true` (zero VRAM allocation; safe while another model serves).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+CANONICAL_PREFIX = "/opt/radiance"
+CANONICAL_HOME = "/opt/radiance/share/radiance"
+RADIANCE_HOME_RE = re.compile(r"^\s*radiance-home\s*:", re.MULTILINE)
+DEV_BUILD_RE = re.compile(r"(^|/)build([^/]*/|$)|^/tmp/")
+
+
+def _is_radiance_engine(spec: dict) -> bool:
+    server = str(spec.get("server", ""))
+    name = Path(server).name
+    return name in ("run-radiance", "radiance")
+
+
+def _is_dev_build_path(server: str) -> bool:
+    expanded = str(Path(server).expanduser())
+    home_opt = str(Path("~/opt/radiance").expanduser())
+    if expanded == home_opt or expanded.startswith(home_opt + "/"):
+        return True
+    return bool(DEV_BUILD_RE.search(expanded))
+
+
+def _render_yaml(template_text: str, model_path: Path, *, debug_graph: bool = False) -> str:
+    resolved = str(model_path.resolve())
+    rendered = (
+        template_text
+        .replace("@HOST@", "127.0.0.1")
+        .replace("@PORT@", "10099")
+        .replace("@MODEL@", resolved)
+    )
+    if not debug_graph:
+        return rendered
+    lines = rendered.splitlines()
+    # Match indentation of the `model:` key under the model entry.
+    indent = "    "
+    for line in lines:
+        if re.match(r"^(\s+)model\s*:", line):
+            indent = re.match(r"^(\s+)", line).group(1)
+            break
+    if rendered and not rendered.endswith("\n"):
+        rendered += "\n"
+    return f"{rendered}{indent}debug-graph: true\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Verify Radiance binary integrity and every registered llms Radiance model."
+    )
+    parser.add_argument(
+        "--prefix",
+        default=CANONICAL_PREFIX,
+        help=f"Radiance install prefix to verify (default: {CANONICAL_PREFIX})",
+    )
+    parser.add_argument(
+        "--config-dir",
+        default=os.environ.get("XDG_CONFIG_HOME")
+        and str(Path(os.environ["XDG_CONFIG_HOME"]) / "llms")
+        or str(Path.home() / ".config" / "llms"),
+        help="llms config directory containing settings.json and registry.json",
+    )
+    args = parser.parse_args()
+
+    prefix = Path(args.prefix).expanduser()
+    prefix_str = str(prefix)
+    is_canonical = os.path.normpath(prefix_str) == CANONICAL_PREFIX
+    radiance_bin = prefix / "bin" / "radiance"
+    config_dir = Path(args.config_dir).expanduser()
+
+    failures: list[str] = []
+
+    print(f"Checking Radiance prefix: {prefix_str}")
+    if not (radiance_bin.is_file() and os.access(radiance_bin, os.X_OK)):
+        print(f"FAIL binary: not executable: {radiance_bin}")
+        return 1
+    print(f"PASS binary: {radiance_bin}")
+
+    ldd = shutil.which("ldd")
+    if ldd:
+        res = subprocess.run([ldd, str(radiance_bin)], capture_output=True, text=True)
+        missing = [line.strip() for line in (res.stdout + "\n" + res.stderr).splitlines() if "not found" in line]
+        if res.returncode != 0 or missing:
+            detail = "; ".join(missing) or res.stderr.strip() or f"exit {res.returncode}"
+            print(f"FAIL ldd: {detail}")
+            failures.append(f"ldd: {detail}")
+        else:
+            print("PASS ldd: no missing shared libraries")
+    else:
+        print("FAIL ldd: ldd not found on PATH")
+        failures.append("ldd: not found on PATH")
+
+    if is_canonical:
+        path_bin = shutil.which("radiance")
+        if not path_bin:
+            print("FAIL PATH: `radiance` not found on PATH")
+            failures.append("PATH: `radiance` not found on PATH")
+        else:
+            resolved_path = os.path.realpath(path_bin)
+            resolved_canon = os.path.realpath(str(radiance_bin))
+            if resolved_path != resolved_canon:
+                msg = f"PATH `radiance` ({resolved_path}) != {CANONICAL_PREFIX}/bin/radiance ({resolved_canon})"
+                print(f"FAIL PATH: {msg}")
+                failures.append(f"PATH: {msg}")
+            else:
+                print(f"PASS PATH: radiance -> {resolved_path}")
+
+    settings_path = config_dir / "settings.json"
+    registry_path = config_dir / "registry.json"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    engines = settings.get("engines", {})
+
+    engine_issues: list[str] = []
+    for eng_name, spec in sorted(engines.items()):
+        if not _is_radiance_engine(spec):
+            continue
+        server = str(spec.get("server", ""))
+        if _is_dev_build_path(server):
+            engine_issues.append(f"engine {eng_name}: server points at non-canonical build path {server}")
+        env = spec.get("env", {}) or {}
+        if "RADIANCE_PREFIX" in env and env["RADIANCE_PREFIX"] != CANONICAL_PREFIX:
+            engine_issues.append(
+                f"engine {eng_name}: RADIANCE_PREFIX={env['RADIANCE_PREFIX']!r} (must be {CANONICAL_PREFIX!r} or unset)"
+            )
+        if "RADIANCE_HOME" in env and env["RADIANCE_HOME"] != CANONICAL_HOME:
+            engine_issues.append(
+                f"engine {eng_name}: RADIANCE_HOME={env['RADIANCE_HOME']!r} (must be {CANONICAL_HOME!r} or unset)"
+            )
+
+    if engine_issues:
+        for issue in engine_issues:
+            print(f"FAIL settings: {issue}")
+            failures.append(issue)
+    else:
+        print("PASS settings: no non-canonical Radiance paths or env overrides")
+
+    # Test every registered entry whose engine uses run-radiance.
+    sub_env = os.environ.copy()
+    sub_env["ROCR_VISIBLE_DEVICES"] = "0"
+    if not is_canonical:
+        sub_env["RADIANCE_HOME"] = str(prefix / "share" / "radiance")
+    else:
+        sub_env.pop("RADIANCE_HOME", None)
+
+    checked_models = 0
+    with tempfile.TemporaryDirectory(prefix="verify-radiance-") as tmpdir:
+        tmp = Path(tmpdir)
+        for model_name, entry in sorted(registry.items()):
+            eng_name = entry.get("engine")
+            if not eng_name or eng_name not in engines:
+                continue
+            spec = engines[eng_name]
+            if Path(str(spec.get("server", ""))).name != "run-radiance":
+                continue
+            checked_models += 1
+            eng_args = spec.get("args", [])
+            if len(eng_args) < 2:
+                msg = f"{model_name}: engine {eng_name} expected [CONFIG.yaml, MODEL.rad] args"
+                print(f"FAIL model {msg}")
+                failures.append(msg)
+                continue
+            cfg_path = Path(eng_args[0]).expanduser()
+            rad_path = Path(eng_args[1]).expanduser()
+            if not cfg_path.is_file():
+                msg = f"{model_name}: missing config YAML: {cfg_path}"
+                print(f"FAIL model {msg}")
+                failures.append(msg)
+                continue
+            if not rad_path.is_file():
+                msg = f"{model_name}: missing .rad model file: {rad_path}"
+                print(f"FAIL model {msg}")
+                failures.append(msg)
+                continue
+            template_text = cfg_path.read_text(encoding="utf-8")
+            if RADIANCE_HOME_RE.search(template_text):
+                msg = f"{model_name}: {cfg_path} contains forbidden radiance-home: override"
+                print(f"FAIL model {msg}")
+                failures.append(msg)
+                continue
+
+            check_yaml = tmp / f"{model_name}.yaml"
+            dg_yaml = tmp / f"{model_name}-dg.yaml"
+            check_yaml.write_text(_render_yaml(template_text, rad_path, debug_graph=False), encoding="utf-8")
+            dg_yaml.write_text(_render_yaml(template_text, rad_path, debug_graph=True), encoding="utf-8")
+
+            check_res = subprocess.run(
+                [str(radiance_bin), "--config", str(check_yaml), "--check"],
+                env=sub_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if check_res.returncode != 0:
+                detail = (check_res.stderr or check_res.stdout).strip().splitlines()
+                summary = detail[-1] if detail else f"exit {check_res.returncode}"
+                print(f"FAIL model {model_name} (--check): {summary}")
+                failures.append(f"{model_name} (--check): {summary}")
+                continue
+
+            dg_res = subprocess.run(
+                [str(radiance_bin), "--config", str(dg_yaml)],
+                env=sub_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if dg_res.returncode != 0:
+                err_lines = [
+                    line for line in (dg_res.stdout + "\n" + dg_res.stderr).splitlines()
+                    if line.startswith("E ") or "returned " in line or "startup stopped" in line
+                ]
+                summary = "; ".join(err_lines[:3]) if err_lines else f"exit {dg_res.returncode}"
+                print(f"FAIL model {model_name} (debug-graph): {summary}")
+                failures.append(f"{model_name} (debug-graph): {summary}")
+                continue
+
+            print(f"PASS model {model_name}: --check & debug-graph OK")
+
+    if checked_models == 0:
+        print("FAIL models: no registered run-radiance models found")
+        failures.append("no registered run-radiance models found")
+
+    if failures:
+        print(f"\nverify-radiance FAILED ({len(failures)} issue(s)).", file=sys.stderr)
+        return 1
+    print(f"\nverify-radiance PASSED ({checked_models}/{checked_models} models OK).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

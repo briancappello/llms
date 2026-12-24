@@ -1124,6 +1124,47 @@ class ModelManager:
                 "/" in executable) else shutil.which(executable) is not None
             checks.append({"check": f"companion:{name}", "ok": bool(found), "required": True,
                            "detail": f"{executable} -> {companion['url']}"})
+        radiance_issues = []
+        has_radiance = False
+        canonical_prefix = "/opt/radiance"
+        canonical_home = "/opt/radiance/share/radiance"
+        home_opt_radiance = str(Path("~/opt/radiance").expanduser())
+        for engine_name, engine in sorted(self.settings.engines.items()):
+            server = str(engine["server"])
+            if Path(server).name not in ("run-radiance", "radiance"):
+                continue
+            has_radiance = True
+            expanded = str(Path(server).expanduser())
+            if (expanded == home_opt_radiance or expanded.startswith(home_opt_radiance + "/")
+                    or re.search(r"(^|/)build([^/]*/|$)|^/tmp/", expanded)):
+                radiance_issues.append(f"{engine_name}: non-canonical server path {server}")
+            env = engine.get("env") or {}
+            if "RADIANCE_PREFIX" in env and env["RADIANCE_PREFIX"] != canonical_prefix:
+                radiance_issues.append(
+                    f"{engine_name}: RADIANCE_PREFIX={env['RADIANCE_PREFIX']} (must be {canonical_prefix})"
+                )
+            if "RADIANCE_HOME" in env and env["RADIANCE_HOME"] != canonical_home:
+                radiance_issues.append(
+                    f"{engine_name}: RADIANCE_HOME={env['RADIANCE_HOME']} (must be {canonical_home})"
+                )
+            eng_args = engine.get("args") or []
+            if Path(server).name == "run-radiance" and len(eng_args) >= 2:
+                cfg_path = Path(eng_args[0]).expanduser()
+                rad_path = Path(eng_args[1]).expanduser()
+                if not cfg_path.is_file():
+                    radiance_issues.append(f"{engine_name}: missing config YAML {cfg_path}")
+                elif re.search(r"^\s*radiance-home\s*:", cfg_path.read_text(encoding="utf-8"), re.MULTILINE):
+                    radiance_issues.append(f"{engine_name}: {cfg_path} sets radiance-home override")
+                if not rad_path.is_file():
+                    radiance_issues.append(f"{engine_name}: missing model file {rad_path}")
+        if has_radiance:
+            checks.append({
+                "check": "radiance-consistency",
+                "ok": not radiance_issues,
+                "required": True,
+                "detail": "; ".join(radiance_issues) if radiance_issues
+                else f"all Radiance engines use {canonical_prefix} with no overrides",
+            })
         if live:
             try:
                 self.status()

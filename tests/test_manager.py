@@ -774,6 +774,77 @@ class APITests(IsolatedTest):
         for key in ("config", "live"):
             self.assertFalse(next(c for c in checks if c["check"] == key)["ok"])
 
+    def test_doctor_radiance_consistency_enforces_canonical_install(self):
+        rad_dir = self.root / "radiance"
+        rad_dir.mkdir()
+        wrapper = "/home/user/.config/llms/radiance/run-radiance"
+        cfg = rad_dir / "model.yaml"
+        cfg.write_text('server:\n  host: "@HOST@"\n  port: @PORT@\n')
+        model = rad_dir / "model.rad"
+        model.write_text("rad")
+
+        # Clean configuration passes.
+        clean_settings = replace(self.settings, engines={
+            "radiance-ok": {
+                "kind": "custom",
+                "server": wrapper,
+                "args": [str(cfg), str(model)],
+                "env": {"RADIANCE_STOP_COMPANIONS": "1"},
+            },
+        })
+        manager = ModelManager(clean_settings, probe=self.probe, opener=self.opener, runner=self.runner)
+        manager.init()
+        check = next(c for c in manager.doctor() if c["check"] == "radiance-consistency")
+        self.assertTrue(check["ok"])
+        self.assertTrue(check["required"])
+
+        # Non-canonical server paths fail.
+        for bad_server in (
+            "/tmp/radiance-test/bin/radiance",
+            "/home/brian/dev/radiance/build-nixos/bin/radiance",
+            "~/opt/radiance/bin/radiance",
+        ):
+            with self.subTest(bad_server=bad_server):
+                bad_settings = replace(self.settings, engines={
+                    "radiance-bad-path": {
+                        "kind": "custom",
+                        "server": bad_server,
+                        "args": [],
+                    },
+                })
+                bad_mgr = ModelManager(bad_settings, probe=self.probe, opener=self.opener, runner=self.runner)
+                bad_check = next(c for c in bad_mgr.doctor() if c["check"] == "radiance-consistency")
+                self.assertFalse(bad_check["ok"])
+                self.assertTrue(bad_check["required"])
+                self.assertIn("non-canonical server path", bad_check["detail"])
+
+        # RADIANCE_PREFIX / RADIANCE_HOME overrides fail.
+        for env_key, bad_val in (
+            ("RADIANCE_PREFIX", "/home/brian/dev/radiance/build-nixos"),
+            ("RADIANCE_HOME", "/home/brian/dev/radiance/build-nixos/radiance_home"),
+        ):
+            with self.subTest(env_key=env_key):
+                bad_settings = replace(self.settings, engines={
+                    "radiance-bad": {
+                        "kind": "custom",
+                        "server": wrapper,
+                        "args": [str(cfg), str(model)],
+                        "env": {env_key: bad_val},
+                    },
+                })
+                bad_mgr = ModelManager(bad_settings, probe=self.probe, opener=self.opener, runner=self.runner)
+                bad_check = next(c for c in bad_mgr.doctor() if c["check"] == "radiance-consistency")
+                self.assertFalse(bad_check["ok"])
+                self.assertTrue(bad_check["required"])
+                self.assertIn(env_key, bad_check["detail"])
+
+        # radiance-home: override in YAML fails.
+        cfg.write_text('server:\n  host: "@HOST@"\n  radiance-home: /home/brian/dev/radiance/build-nixos/radiance_home\n')
+        yaml_check = next(c for c in manager.doctor() if c["check"] == "radiance-consistency")
+        self.assertFalse(yaml_check["ok"])
+        self.assertTrue(yaml_check["required"])
+        self.assertIn("radiance-home", yaml_check["detail"])
+
 class ServiceTests(IsolatedTest):
     def setUp(self):
         super().setUp()

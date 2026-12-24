@@ -7,7 +7,7 @@ define linux_only
 	@test "$(UNAME_S)" = Linux || { echo "error: '$@' is Linux-only (vLLM ROCm); this host is $(UNAME_S)" >&2; exit 1; }
 endef
 
-.PHONY: help install uninstall test build proxy check corpus swebench-venv engine vllm vllm-reranker vllm-embeddings
+.PHONY: help install uninstall test build proxy check corpus swebench-venv engine vllm vllm-reranker vllm-embeddings verify-radiance
 
 help:
 	@printf '%s\n' \
@@ -22,6 +22,7 @@ help:
 	  'vllm-embeddings serve voyageai/voyage-4-nano on port 8011' \
 	  'proxy          build the optional authentication proxy' \
 	  'check          run package and configuration checks' \
+	  'verify-radiance verify canonical Radiance install and all registered models' \
 	  'corpus         build the benchmark code corpus' \
 	  'swebench-venv  create the optional SWE-bench environment'
 
@@ -66,6 +67,9 @@ proxy:
 check:
 	uv run --extra gguf llms --help >/dev/null
 	uv run --extra gguf llms doctor
+
+verify-radiance:
+	$(REPO)/bin/verify-radiance $(if $(PREFIX),--prefix $(PREFIX)) $(if $(CONFIG_DIR),--config-dir $(CONFIG_DIR))
 
 swebench-venv:
 	cd bench/swebench && uv venv .venv --python 3.12
