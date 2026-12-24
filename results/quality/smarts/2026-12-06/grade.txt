@@ -1,0 +1,32 @@
+qwen4-35b-unlooped   p1-duration      17/20  '1h30m' raised ValueError; '2d4h' raised ValueError; '10h5s' raised ValueError
+qwen4-35b-unlooped   p3-lru           9/9  
+qwen4-35b-unlooped   p9-diffedit      0/16  diff does not apply: [['error: patch fragment without header at p.diff:26: @@ -41,13 +51,20 @@'], ['error: patch failed: retry.py:41'], ['1 out of 1 hunk FAILED -- saving rejects to file retry.py.rej']]
+qwen4-35b-unlooped   p10-sql          2/2  
+qwen4-35b-unlooped   p11-ts-pool      13/13  
+qwen4-35b-unlooped   p13-stream-spec  12/12  
+qwen4-35b-unlooped   p14-perf         2/2  
+qwen4-35b-unlooped   p15-kv-math      5/5  
+qwen4-35b-loop-t2    p1-duration      17/20  '1h30m' raised ValueError; '2d4h' raised ValueError; '10h5s' raised ValueError
+qwen4-35b-loop-t2    p3-lru           9/9  
+qwen4-35b-loop-t2    p9-diffedit      16/16  [applied by git apply (strict)] 
+qwen4-35b-loop-t2    p10-sql          2/2  
+qwen4-35b-loop-t2    p11-ts-pool      13/13  
+qwen4-35b-loop-t2    p13-stream-spec  12/12  
+qwen4-35b-loop-t2    p14-perf         2/2  
+qwen4-35b-loop-t2    p15-kv-math      5/5  
+qwen4-35b-loop-t2-cd015 p1-duration      0/20  '1h30m' raised NameError; '45s' raised NameError; '2d4h' raised NameError; '1h 2m 3s' raised NameError; '90m' raised NameError; '0s' raised NameError; '1d' raised NameError; '10h5s' raised NameError; '' raised NameError; '5' raised NameError; '1x' raised NameError; '1h1h' raised NameError; '30m1h' r
+qwen4-35b-loop-t2-cd015 p3-lru           9/9  
+qwen4-35b-loop-t2-cd015 p9-diffedit      16/16  [applied by git apply (strict)] 
+qwen4-35b-loop-t2-cd015 p10-sql          2/2  
+qwen4-35b-loop-t2-cd015 p11-ts-pool      13/13  
+qwen4-35b-loop-t2-cd015 p13-stream-spec  12/12  
+qwen4-35b-loop-t2-cd015 p14-perf         2/2  
+qwen4-35b-loop-t2-cd015 p15-kv-math      5/5  
+qwen4-35b-loop-t3    p1-duration      17/20  '1h30m' raised ValueError; '2d4h' raised ValueError; '10h5s' raised ValueError
+qwen4-35b-loop-t3    p3-lru           9/9  
+qwen4-35b-loop-t3    p9-diffedit      0/16  diff does not apply: [['error: patch failed: retry.py:34'], ['error: patch failed: retry.py:34'], ['1 out of 5 hunks FAILED -- saving rejects to file retry.py.rej']]
+qwen4-35b-loop-t3    p10-sql          2/2  
+qwen4-35b-loop-t3    p11-ts-pool      13/13  
+qwen4-35b-loop-t3    p13-stream-spec  12/12  
+qwen4-35b-loop-t3    p14-perf         2/2  
+qwen4-35b-loop-t3    p15-kv-math      5/5  

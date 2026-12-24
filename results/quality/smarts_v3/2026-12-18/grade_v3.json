@@ -1,0 +1,74 @@
+{
+  "suite": "smarts_v3",
+  "models": [
+    {
+      "label": "nemochonk-nano-iq8r",
+      "samples_count": 1,
+      "evaluated_tasks": 2,
+      "avg_total": 20.0,
+      "avg_subtotals": {
+        "A": 10.0,
+        "B": 0.0,
+        "C": 10.0
+      },
+      "pass_at_k": 2,
+      "pass_pow_k": 2,
+      "pass_at_k_pct": 100.0,
+      "pass_pow_k_pct": 100.0,
+      "avg_tokens": 20002,
+      "avg_wall_s": 276.8,
+      "per_task_mean": {
+        "c1_mvcc_kv": 10.0,
+        "a1_async_cache_race": 10.0
+      },
+      "samples": [
+        {
+          "sample": 1,
+          "file": "nemochonk-nano-iq8r.s1.json",
+          "meta": {
+            "suite": "smarts_v3",
+            "model": "nemochonk-nano-iq8r",
+            "label": "nemochonk-nano-iq8r",
+            "sample": 1,
+            "effort": null,
+            "thinking_budget": null,
+            "max_turns": 15
+          },
+          "subtotals": {
+            "A": 10.0,
+            "B": 0.0,
+            "C": 10.0
+          },
+          "total": 20.0,
+          "completion_tokens": 20002,
+          "wall_s": 276.8,
+          "tool_calls": 8,
+          "tool_errors": 0,
+          "tasks": {
+            "c1_mvcc_kv": {
+              "track": "C",
+              "score": 10.0,
+              "passed": 6,
+              "total": 6,
+              "completion_tokens": 14695,
+              "wall_s": 194.1,
+              "details": []
+            },
+            "a1_async_cache_race": {
+              "track": "A",
+              "score": 10.0,
+              "passed": 2,
+              "total": 2,
+              "completion_tokens": 5307,
+              "wall_s": 82.7,
+              "details": [],
+              "mode": "strict",
+              "turns": 6,
+              "public_passed": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

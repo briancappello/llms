@@ -1,0 +1,236 @@
+{
+  "suite": "smarts_v3",
+  "models": [
+    {
+      "label": "muse-glimmer-1.5-unbound",
+      "samples_count": 1,
+      "evaluated_tasks": 15,
+      "avg_total": 119.09,
+      "avg_subtotals": {
+        "A": 60.0,
+        "B": 0.0,
+        "C": 59.09
+      },
+      "pass_at_k": 12,
+      "pass_pow_k": 12,
+      "pass_at_k_pct": 80.0,
+      "pass_pow_k_pct": 80.0,
+      "avg_tokens": 45052,
+      "avg_wall_s": 1385.7,
+      "per_task_mean": {
+        "c1_mvcc_kv": 10.0,
+        "c2_http1_parser": 10.0,
+        "c3_go_singleflight": 10.0,
+        "c4_ts_scheduler": 10.0,
+        "c5_perf_index": 10.0,
+        "c6_audit_f1": 9.09,
+        "b1_ctx32k": 0.0,
+        "b2_ctx64k": 0.0,
+        "b3_ctx128k": 0.0,
+        "a1_async_cache_race": 10.0,
+        "a2_sql_ledger_migration": 10.0,
+        "a3_go_worker_pool": 10.0,
+        "a4_protocol_compat": 10.0,
+        "a5_ts_state_machine": 10.0,
+        "a6_perf_regression": 10.0
+      },
+      "samples": [
+        {
+          "sample": 1,
+          "file": "muse-glimmer-1.5-unbound.s1.json",
+          "meta": {
+            "suite": "smarts_v3",
+            "model": "muse-glimmer-1.5-unbound",
+            "label": "muse-glimmer-1.5-unbound",
+            "sample": 1,
+            "concurrency": 4,
+            "effort": null,
+            "thinking_budget": null,
+            "max_turns": 15,
+            "max_tokens": 32768,
+            "parallel_wall_s": 381.29
+          },
+          "subtotals": {
+            "A": 60.0,
+            "B": 0.0,
+            "C": 59.09
+          },
+          "total": 119.09,
+          "completion_tokens": 45052,
+          "wall_s": 1385.7,
+          "tool_calls": 44,
+          "tool_errors": 0,
+          "tasks": {
+            "c1_mvcc_kv": {
+              "track": "C",
+              "score": 10.0,
+              "passed": 6,
+              "total": 6,
+              "completion_tokens": 2072,
+              "wall_s": 32.7,
+              "details": []
+            },
+            "c2_http1_parser": {
+              "track": "C",
+              "score": 10.0,
+              "passed": 5,
+              "total": 5,
+              "completion_tokens": 4881,
+              "wall_s": 83.8,
+              "details": []
+            },
+            "c3_go_singleflight": {
+              "track": "C",
+              "score": 10.0,
+              "passed": 6,
+              "total": 6,
+              "completion_tokens": 5216,
+              "wall_s": 123.7,
+              "details": []
+            },
+            "c4_ts_scheduler": {
+              "track": "C",
+              "score": 10.0,
+              "passed": 5,
+              "total": 5,
+              "completion_tokens": 4879,
+              "wall_s": 93.9,
+              "details": []
+            },
+            "c5_perf_index": {
+              "track": "C",
+              "score": 10.0,
+              "passed": 3,
+              "total": 3,
+              "completion_tokens": 3811,
+              "wall_s": 90.8,
+              "details": []
+            },
+            "c6_audit_f1": {
+              "track": "C",
+              "score": 9.09,
+              "passed": 5,
+              "total": 6,
+              "completion_tokens": 1476,
+              "wall_s": 51.4,
+              "details": [
+                "FN: missed line~94 (error_handling)"
+              ],
+              "precision": 1.0,
+              "recall": 0.833,
+              "f1": 0.909
+            },
+            "b1_ctx32k": {
+              "track": "B",
+              "score": 0.0,
+              "passed": 0,
+              "total": 3,
+              "completion_tokens": 1487,
+              "wall_s": 53.4,
+              "details": [
+                "git apply failed: strict: error: corrupt patch at /tmp/tmpblryuk8e/.smarts_candidate.patch:28 | recount: error: patch failed: config/resolver.py:4\nerror: config/resolver.py: patch does not apply"
+              ],
+              "mode": "failed"
+            },
+            "b2_ctx64k": {
+              "track": "B",
+              "score": 0.0,
+              "passed": 0,
+              "total": 3,
+              "completion_tokens": 1760,
+              "wall_s": 141.7,
+              "details": [
+                "git apply failed: strict: error: corrupt patch at /tmp/tmplhjx_75u/.smarts_candidate.patch:16 | recount: error: patch failed: common/money.py:2\nerror: common/money.py: patch does not apply"
+              ],
+              "mode": "failed"
+            },
+            "b3_ctx128k": {
+              "track": "B",
+              "score": 0.0,
+              "passed": 0,
+              "total": 3,
+              "completion_tokens": 1661,
+              "wall_s": 221.5,
+              "details": [
+                "git apply failed: strict: error: corrupt patch at /tmp/tmppb2o0mrl/.smarts_candidate.patch:15 | recount: error: patch failed: services/coord/lease.py:27\nerror: services/coord/lease.py: patch does not apply"
+              ],
+              "mode": "failed"
+            },
+            "a1_async_cache_race": {
+              "track": "A",
+              "score": 10.0,
+              "passed": 2,
+              "total": 2,
+              "completion_tokens": 3437,
+              "wall_s": 113.8,
+              "details": [],
+              "mode": "strict",
+              "turns": 6,
+              "public_passed": true
+            },
+            "a2_sql_ledger_migration": {
+              "track": "A",
+              "score": 10.0,
+              "passed": 1,
+              "total": 1,
+              "completion_tokens": 2384,
+              "wall_s": 66.8,
+              "details": [],
+              "mode": "strict",
+              "turns": 5,
+              "public_passed": true
+            },
+            "a3_go_worker_pool": {
+              "track": "A",
+              "score": 10.0,
+              "passed": 2,
+              "total": 2,
+              "completion_tokens": 2602,
+              "wall_s": 101.5,
+              "details": [],
+              "mode": "strict",
+              "turns": 6,
+              "public_passed": true
+            },
+            "a4_protocol_compat": {
+              "track": "A",
+              "score": 10.0,
+              "passed": 3,
+              "total": 3,
+              "completion_tokens": 2568,
+              "wall_s": 75.8,
+              "details": [],
+              "mode": "strict",
+              "turns": 5,
+              "public_passed": true
+            },
+            "a5_ts_state_machine": {
+              "track": "A",
+              "score": 10.0,
+              "passed": 2,
+              "total": 2,
+              "completion_tokens": 2347,
+              "wall_s": 69.3,
+              "details": [],
+              "mode": "strict",
+              "turns": 5,
+              "public_passed": true
+            },
+            "a6_perf_regression": {
+              "track": "A",
+              "score": 10.0,
+              "passed": 1,
+              "total": 1,
+              "completion_tokens": 4471,
+              "wall_s": 65.8,
+              "details": [],
+              "mode": "strict",
+              "turns": 7,
+              "public_passed": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

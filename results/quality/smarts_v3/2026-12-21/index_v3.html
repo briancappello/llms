@@ -1,0 +1,2618 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Smarts v3 Comparison Dashboard</title><style>
+:root{--bg:#f5f7fa;--card:#fff;--ink:#1b2129;--muted:#5b6573;--border:#dce1e8}
+*{box-sizing:border-box} body{margin:0;font:14px/1.5 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:14px 20px;background:#111923;color:#f8fafc} header h1{margin:0;font-size:18px} header p{margin:4px 0 0;opacity:.8;font-size:12.5px}
+.card,.task{margin:16px 20px;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.card{padding:16px} h2{margin:0 0 8px;font-size:16px}
+.scroll-x{overflow-x:auto} table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--border);padding:6px 8px;text-align:left;vertical-align:top} th{background:#f8fafc}
+.bar-wrap{width:110px;height:6px;background:#e5e7eb;border-radius:3px;margin-top:4px;overflow:hidden}
+.bar{height:100%;background:#2563eb}
+.pill{display:inline-block;padding:1px 6px;border-radius:4px;font-weight:600;font-size:12px}
+.pill-hi{background:#dcfce7;color:#166534} .pill-mid{background:#dbeafe;color:#1e40af}
+.pill-lo{background:#fee2e2;color:#991b1b} .pill-muted{background:#f1f5f9;color:#64748b}
+.muted{color:var(--muted);font-size:12px}
+.thdr{padding:10px 14px;background:#fbfcfd;border-bottom:1px solid var(--border)}
+.grid{display:flex;overflow-x:auto} .col{flex:1 0 380px;padding:12px;border-right:1px solid #eceef1} .col:last-child{border-right:0}
+.samp{border:1px solid #eef1f4;border-radius:6px;padding:8px;margin-bottom:8px;background:#fafbfc}
+.diag{margin-top:5px;font-size:12px;color:#334155}
+pre{white-space:pre-wrap;max-height:360px;overflow:auto;background:#0f1720;color:#e6edf3;padding:8px;border-radius:5px;font:12px/1.4 ui-monospace,monospace}
+summary{cursor:pointer;font-size:12px;color:#2563eb;margin-top:4px}
+</style></head><body><header><h1>Smarts v3 Hard Benchmark — Tracks A + B + C</h1><p>150 points: Track A (60 pts, multi-turn agentic loop) &middot; Track B (30 pts, 32K/64K/128K multi-file bug hunt) &middot; Track C (60 pts, compiled / race-checked / perf-gated / F1 audit)</p></header><section class='card'><h2>Leaderboard</h2><div class='scroll-x'><table><thead><tr><th>#</th><th>Model</th><th>K</th><th>Avg /150</th><th>Track A /60</th><th>Track B /30</th><th>Track C /60</th><th>pass@K</th><th>pass^K</th><th>Avg Tok</th><th>Avg Wall</th></tr></thead><tbody><tr><td>1</td><td><strong>muse-glimmer-1.5-unbound</strong></td><td>1</td><td><strong>119.09</strong> / 150<div class='bar-wrap'><div class='bar' style='width:79.4%'></div></div></td><td>60.00 / 60</td><td>0.00 / 30</td><td>59.09 / 60</td><td>12/15 (80.0%)</td><td><strong>12/15 (80.0%)</strong></td><td>45,052</td><td>23.1 min</td></tr></tbody></table></div></section><section class='card'><h2>15-Task Mean Score Matrix (/10)</h2><div class='scroll-x'><table><thead><tr><th>Task</th><th>muse-glimmer-1.5-unbound</th></tr></thead><tbody><tr><td><a href='#c1_mvcc_kv'><strong>c1_mvcc_kv</strong></a> <span class='muted'>[C] MVCC Snapshot-Isolation KV Store</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#c2_http1_parser'><strong>c2_http1_parser</strong></a> <span class='muted'>[C] Incremental HTTP/1.1 Parser + Anti-Smuggling</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#c3_go_singleflight'><strong>c3_go_singleflight</strong></a> <span class='muted'>[C] Bounded Single-Flight Cache (Go -race)</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#c4_ts_scheduler'><strong>c4_ts_scheduler</strong></a> <span class='muted'>[C] Priority DAG Async Runner (TypeScript)</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#c5_perf_index'><strong>c5_perf_index</strong></a> <span class='muted'>[C] Perf-Gated Query Engine Optimization</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#c6_audit_f1'><strong>c6_audit_f1</strong></a> <span class='muted'>[C] Precision/Recall Code Audit (F1)</span></td><td><span class='pill pill-hi'>9.09</span></td></tr><tr><td><a href='#b1_ctx32k'><strong>b1_ctx32k</strong></a> <span class='muted'>[B] Deep Context ~32K: Multi-Tenant Rate Limiter</span></td><td><span class='pill pill-lo'>0.00</span></td></tr><tr><td><a href='#b2_ctx64k'><strong>b2_ctx64k</strong></a> <span class='muted'>[B] Deep Context ~64K: Double-Entry Billing Ledger</span></td><td><span class='pill pill-lo'>0.00</span></td></tr><tr><td><a href='#b3_ctx128k'><strong>b3_ctx128k</strong></a> <span class='muted'>[B] Deep Context ~128K: Distributed Lease &amp; Checkpoint Worker</span></td><td><span class='pill pill-lo'>0.00</span></td></tr><tr><td><a href='#a1_async_cache_race'><strong>a1_async_cache_race</strong></a> <span class='muted'>[A] Async Single-Flight + LRU Cache Fix (Python)</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#a2_sql_ledger_migration'><strong>a2_sql_ledger_migration</strong></a> <span class='muted'>[A] Idempotent SQLite Migration &amp; Report (Python)</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#a3_go_worker_pool'><strong>a3_go_worker_pool</strong></a> <span class='muted'>[A] Go Worker Pool Deadlock &amp; Data Race Fix (Go -race)</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#a4_protocol_compat'><strong>a4_protocol_compat</strong></a> <span class='muted'>[A] Wire Protocol v2 + Streaming Frame Codec (Python)</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#a5_ts_state_machine'><strong>a5_ts_state_machine</strong></a> <span class='muted'>[A] TypeScript Workflow Machine + Rollback + Undo/Redo</span></td><td><span class='pill pill-hi'>10.00</span></td></tr><tr><td><a href='#a6_perf_regression'><strong>a6_perf_regression</strong></a> <span class='muted'>[A] Log Index O(N^2) Performance Regression Fix (Python)</span></td><td><span class='pill pill-hi'>10.00</span></td></tr></tbody></table></div></section><section class='task' id='c1_mvcc_kv'><div class='thdr'><h2>[C] c1_mvcc_kv — MVCC Snapshot-Isolation KV Store</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (6/6)</span> <span class='muted'>2,072 tok &middot; 32.7s</span></div><div class='diag'>All checks passed.</div><details><summary>response (4,437 chars)</summary><pre>```python
+from bisect import bisect_right
+
+
+class ConflictError(Exception):
+    pass
+
+
+_TOMBSTONE = object()
+
+
+class MVCCStore:
+    def __init__(self) -&gt; None:
+        self._commit_seq: int = 0
+        self._next_tx_id: int = 1
+        # tx_id -&gt; {&quot;start_ts&quot;: int, &quot;writes&quot;: dict[str, object]}
+        self._active: dict[int, dict] = {}
+        # key -&gt; list of (commit_ts, value or _TOMBSTONE), ascending by commit_ts
+        self._versions: dict[str, list[tuple[int, object]]] = {}
+
+    def _validate(self, tx_id: int) -&gt; dict:
+        try:
+            return self._active[tx_id]
+        except KeyError:
+            raise ValueError(f&quot;invalid transaction id: {tx_id!r}&quot;) from None
+
+    def begin(self) -&gt; int:
+        tx_id = self._next_tx_id
+        self._next_tx_id += 1
+        self._active[tx_id] = {
+            &quot;start_ts&quot;: self._commit_seq,
+            &quot;writes&quot;: {},
+        }
+        return tx_id
+
+    def get(self, tx_id: int, key: str) -&gt; object | None:
+        tx = self._validate(tx_id)
+        writes = tx[&quot;writes&quot;]
+        if key in writes:
+            val = writes[key]
+            if val is _TOMBSTONE:
+                return None
+            return val
+
+        start_ts = tx[&quot;start_ts&quot;]
+        versions = self._versions.get(key)
+        if not versions:
+            return None
+        # Latest version with commit_ts &lt;= start_ts
+        idx = bisect_right([ts for ts, _ in versions], start_ts) - 1
+        if idx &lt; 0:
+            return None
+        val = versions[idx][1]
+        if val is _TOMBSTONE:
+            return None
+        return val
+
+    def put(self, tx_id: int, key: str, value: object) -&gt; None:
+        tx = self._validate(tx_id)
+        tx[&quot;writes&quot;][key] = value
+
+    def delete(self, tx_id: int, key: str) -&gt; None:
+        tx = self._validate(tx_id)
+        tx[&quot;writes&quot;][key] = _TOMBSTONE
+
+    def commit(self, tx_id: int) -&gt; int:
+        tx = self._validate(tx_id)
+        start_ts = tx[&quot;start_ts&quot;]
+        writes = tx[&quot;writes&quot;]
+
+        if not writes:
+            del self._active[tx_id]
+            return self._commit_seq
+
+        # First-Committer-Wins
+        for key in writes:
+            versions = self._versions.get(key)
+            if versions:
+                for ts, _ in versions:
+                    if ts &gt; start_ts:
+                        del self._active[tx_id]
+                        raise ConflictError(
+                            f&quot;write conflict on key {key!r}: version committed at {ts} &gt; start_ts {start_ts}&quot;
+                        )
+
+        commit_ts = self._commit_seq + 1
+        self._commit_seq = commit_ts
+        for key, val in writes.items():
+            self._versions.setdefault(key, []).append((commit_ts, val))
+        del self._active[tx_id]
+        return commit_ts
+
+    def abort(self, tx_id: int) -&gt; None:
+        self._validate(tx_id)
+        del self._active[tx_id]
+
+    def gc(self) -&gt; int:
+        if self._active:
+            wm = min(tx[&quot;start_ts&quot;] for tx in self._active.values())
+        else:
+            wm = self._commit_seq
+
+        reclaimed = 0
+
+        for key in list(self._versions.keys()):
+            versions = self._versions.get(key)
+            if not versions:
+                continue
+
+            if wm == self._commit_seq:
+                # All versions are &lt;= wm. No future begin() can see
+                # anything older than the latest, and if there are
+                # active transactions they all have start_ts == wm,
+                # so they also only need the latest (or nothing if
+                # it is a tombstone, indistinguishable from missing).
+                latest_val = versions[-1][1]
+                if latest_val is _TOMBSTONE:
+                    reclaimed += len(versions)
+                    del self._versions[key]
+                elif len(versions) &gt; 1:
+                    reclaimed += len(versions) - 1
+                    self._versions[key] = [versions[-1]]
+            else:
+                # Active transactions with start_ts &gt;= wm exist.
+                # Retain latest version &lt;= wm plus all versions &gt; wm.
+                ts_list = [ts for ts, _ in versions]
+                idx = bisect_right(ts_list, wm) - 1
+                if idx &gt; 0:
+                    reclaimed += idx
+                    self._versions[key] = versions[idx:]
+                # idx == 0: keep all (latest &lt;= wm is versions[0])
+                # idx &lt; 0: keep all (all versions &gt; wm)
+
+        return reclaimed
+```</pre></details></div></div></div></section><section class='task' id='c2_http1_parser'><div class='thdr'><h2>[C] c2_http1_parser — Incremental HTTP/1.1 Parser + Anti-Smuggling</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (5/5)</span> <span class='muted'>4,881 tok &middot; 83.8s</span></div><div class='diag'>All checks passed.</div><details><summary>response (11,947 chars)</summary><pre>```python
+class ParseError(ValueError):
+    pass
+
+
+_TOKEN_CHARS = set(&quot;!#$%&amp;&#x27;*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz&quot;)
+
+
+class HTTP1Parser:
+    def __init__(self, max_header_bytes: int = 16384, max_body_bytes: int = 1048576) -&gt; None:
+        if max_header_bytes &lt; 0 or max_body_bytes &lt; 0:
+            raise ValueError(&quot;limits must be non-negative&quot;)
+        self.max_header_bytes = int(max_header_bytes)
+        self.max_body_bytes = int(max_body_bytes)
+        self._buf = bytearray()
+        self._state = &quot;headers&quot;  # headers, body, chunk_size, chunk_data, chunk_crlf, trailers
+        self._reset_request()
+
+    def _reset_request(self) -&gt; None:
+        self._method = None
+        self._target = None
+        self._version = None
+        self._headers = []
+        self._trailers = []
+        self._body = bytearray()
+        self._header_bytes_consumed = 0
+        self._remaining = 0  # for fixed body or chunk data
+        self._has_request_line = False
+
+    def feed(self, data: bytes) -&gt; list[dict]:
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise ParseError(&quot;data must be bytes&quot;)
+        if len(data):
+            self._buf += bytes(data)
+        out = []
+        while True:
+            progressed = False
+            if self._state == &quot;headers&quot;:
+                progressed = self._parse_headers(out)
+            elif self._state == &quot;body&quot;:
+                progressed = self._parse_body(out)
+            elif self._state == &quot;chunk_size&quot;:
+                progressed = self._parse_chunk_size(out)
+            elif self._state == &quot;chunk_data&quot;:
+                progressed = self._parse_chunk_data(out)
+            elif self._state == &quot;chunk_crlf&quot;:
+                progressed = self._parse_chunk_crlf(out)
+            elif self._state == &quot;trailers&quot;:
+                progressed = self._parse_trailers(out)
+            else:  # pragma: no cover
+                raise ParseError(&quot;invalid parser state&quot;)
+            if not progressed:
+                break
+        return out
+
+    # ---------- helpers ----------
+    @staticmethod
+    def _is_token(bs: bytes) -&gt; bool:
+        if not bs:
+            return False
+        for b in bs:
+            if b &lt; 0x21 or b &gt; 0x7E:
+                return False
+            if chr(b) not in _TOKEN_CHARS:
+                return False
+        return True
+
+    @staticmethod
+    def _parse_header_line(line: bytes):
+        # line without CRLF
+        if not line:
+            return None  # empty line marker handled by caller
+        if line[:1] in (b&quot; &quot;, b&quot;\t&quot;):
+            raise ParseError(&quot;obsolete line folding&quot;)
+        idx = line.find(b&quot;:&quot;)
+        if idx == -1:
+            raise ParseError(&quot;header line without colon&quot;)
+        name_b = line[:idx]
+        if not name_b:
+            raise ParseError(&quot;empty header name&quot;)
+        # space/tab or any non-token in name (covers space before colon)
+        if not HTTP1Parser._is_token(name_b):
+            raise ParseError(&quot;invalid header name&quot;)
+        value_b = line[idx + 1:].strip(b&quot; \t&quot;)
+        # Reject bare CR/LF inside (should not happen) and controls except tab
+        for b in value_b:
+            if b in (0x0A, 0x0D):
+                raise ParseError(&quot;control character in header value&quot;)
+        return (name_b.decode(&quot;ascii&quot;).lower(), value_b.decode(&quot;latin-1&quot;))
+
+    def _check_cr_without_lf(self, data: bytes) -&gt; None:
+        i = data.find(b&quot;\r&quot;)
+        while i != -1:
+            if i + 1 &lt; len(data) and data[i + 1:i + 2] != b&quot;\n&quot;:
+                raise ParseError(&quot;bare CR&quot;)
+            if i + 1 == len(data):
+                return  # may be completed by next feed
+            i = data.find(b&quot;\r&quot;, i + 2)
+
+    def _extract_line(self, count_header: bool = False):
+        &quot;&quot;&quot;Return line without CRLF, or None if incomplete.
+        Raises on bare LF / bare CR. If count_header, enforces max_header_bytes.&quot;&quot;&quot;
+        idx = self._buf.find(b&quot;\n&quot;)
+        if idx == -1:
+            # check CR not followed by LF
+            self._check_cr_without_lf(bytes(self._buf))
+            if count_header:
+                if self._header_bytes_consumed + len(self._buf) &gt; self.max_header_bytes:
+                    raise ParseError(&quot;header block too large&quot;)
+            return None
+        if idx == 0 or bytes(self._buf[idx - 1:idx]) != b&quot;\r&quot;:
+            raise ParseError(&quot;bare LF&quot;)
+        line_len = idx + 1  # including CRLF
+        if count_header:
+            if self._header_bytes_consumed + line_len &gt; self.max_header_bytes:
+                raise ParseError(&quot;header block too large&quot;)
+            self._header_bytes_consumed += line_len
+        line = bytes(self._buf[:idx - 1])
+        if b&quot;\r&quot; in line or b&quot;\n&quot; in line:
+            raise ParseError(&quot;unexpected CR/LF in line&quot;)
+        del self._buf[:line_len]
+        return line
+
+    def _complete(self, out: list[dict]) -&gt; None:
+        out.append({
+            &quot;method&quot;: self._method,
+            &quot;target&quot;: self._target,
+            &quot;version&quot;: self._version,
+            &quot;headers&quot;: list(self._headers),
+            &quot;body&quot;: bytes(self._body),
+            &quot;trailers&quot;: list(self._trailers),
+        })
+        self._state = &quot;headers&quot;
+        self._reset_request()
+
+    def _finish_headers(self, out: list[dict]) -&gt; None:
+        headers = self._headers
+        host_count = sum(1 for k, _ in headers if k == &quot;host&quot;)
+        if self._version == &quot;HTTP/1.1&quot;:
+            if host_count != 1:
+                raise ParseError(&quot;HTTP/1.1 requires exactly one host header&quot;)
+        else:
+            if host_count &gt; 1:
+                raise ParseError(&quot;duplicate host header&quot;)
+
+        te_values = [v for k, v in headers if k == &quot;transfer-encoding&quot;]
+        cl_values = [v for k, v in headers if k == &quot;content-length&quot;]
+
+        if te_values and cl_values:
+            raise ParseError(&quot;both transfer-encoding and content-length present&quot;)
+        if len(cl_values) &gt; 1:
+            raise ParseError(&quot;multiple content-length headers&quot;)
+
+        content_length = None
+        if cl_values:
+            v = cl_values[0].strip(&quot; \t&quot;)
+            if not v or not v.isascii() or not v.isdigit():
+                raise ParseError(&quot;invalid content-length&quot;)
+            # isdigit allows unicode digits; ascii check above plus digit check
+            if any(c &lt; &quot;0&quot; or c &gt; &quot;9&quot; for c in v):
+                raise ParseError(&quot;invalid content-length&quot;)
+            try:
+                content_length = int(v, 10)
+            except Exception:
+                raise ParseError(&quot;invalid content-length&quot;)
+            if content_length &gt; self.max_body_bytes:
+                raise ParseError(&quot;body too large&quot;)
+
+        if te_values:
+            parts = []
+            for v in te_values:
+                for p in v.split(&quot;,&quot;):
+                    parts.append(p.strip(&quot; \t&quot;).lower())
+            if parts != [&quot;chunked&quot;]:
+                raise ParseError(&quot;unsupported transfer-encoding&quot;)
+            self._state = &quot;chunk_size&quot;
+            return
+
+        if content_length is not None:
+            if content_length == 0:
+                self._complete(out)
+            else:
+                self._remaining = content_length
+                self._state = &quot;body&quot;
+            return
+
+        # No framing: empty body
+        self._complete(out)
+
+    # ---------- states ----------
+    def _parse_headers(self, out) -&gt; bool:
+        # Returns True if consumed at least one line / completed
+        if not self._has_request_line:
+            line = self._extract_line(count_header=True)
+            if line is None:
+                return False
+            if b&quot;\r&quot; in line or b&quot;\n&quot; in line:
+                raise ParseError(&quot;invalid request line&quot;)
+            # Must be exactly 3 fields separated by single SP
+            if b&quot;\t&quot; in line:
+                raise ParseError(&quot;invalid request line&quot;)
+            parts = line.split(b&quot; &quot;)
+            if len(parts) != 3 or any(p == b&quot;&quot; for p in parts):
+                raise ParseError(&quot;invalid request-line field count&quot;)
+            method_b, target_b, version_b = parts
+            if not self._is_token(method_b):
+                raise ParseError(&quot;invalid method token&quot;)
+            if not target_b:
+                raise ParseError(&quot;empty request-target&quot;)
+            for b in target_b:
+                if b &lt;= 0x20 or b == 0x7F:
+                    raise ParseError(&quot;invalid request-target&quot;)
+            try:
+                version = version_b.decode(&quot;ascii&quot;)
+            except Exception:
+                raise ParseError(&quot;invalid HTTP version&quot;)
+            if version not in (&quot;HTTP/1.0&quot;, &quot;HTTP/1.1&quot;):
+                raise ParseError(&quot;unsupported HTTP version&quot;)
+            self._method = method_b.decode(&quot;ascii&quot;)
+            self._target = target_b.decode(&quot;latin-1&quot;)
+            self._version = version
+            self._has_request_line = True
+            return True
+
+        line = self._extract_line(count_header=True)
+        if line is None:
+            return False
+        if line == b&quot;&quot;:
+            # end of header block
+            self._finish_headers(out)
+            return True
+        parsed = self._parse_header_line(line)
+        if parsed is not None:
+            self._headers.append(parsed)
+        return True
+
+    def _parse_body(self, out) -&gt; bool:
+        if len(self._buf) &lt; self._remaining:
+            # Even if partial, check decoded size already bounded by CL check
+            return False
+        chunk = bytes(self._buf[:self._remaining])
+        del self._buf[:self._remaining]
+        if len(self._body) + len(chunk) &gt; self.max_body_bytes:
+            raise ParseError(&quot;body too large&quot;)
+        self._body += chunk
+        self._remaining = 0
+        self._complete(out)
+        return True
+
+    def _parse_chunk_size(self, out) -&gt; bool:
+        line = self._extract_line(count_header=False)
+        if line is None:
+            return False
+        # chunk-size [;chunk-ext]
+        size_part = line.split(b&quot;;&quot;, 1)[0].strip(b&quot; \t&quot;)
+        if not size_part:
+            raise ParseError(&quot;empty chunk size&quot;)
+        # Validate hex digits only (no sign, no spaces inside)
+        for b in size_part:
+            if not (48 &lt;= b &lt;= 57 or 65 &lt;= b &lt;= 70 or 97 &lt;= b &lt;= 102):
+                raise ParseError(&quot;invalid chunk size&quot;)
+        try:
+            size = int(size_part.decode(&quot;ascii&quot;), 16)
+        except Exception:
+            raise ParseError(&quot;invalid chunk size&quot;)
+        if size &lt; 0:
+            raise ParseError(&quot;negative chunk size&quot;)
+        if size == 0:
+            self._state = &quot;trailers&quot;
+            return True
+        if len(self._body) + size &gt; self.max_body_bytes:
+            raise ParseError(&quot;body too large&quot;)
+        self._remaining = size
+        self._state = &quot;chunk_data&quot;
+        return True
+
+    def _parse_chunk_data(self, out) -&gt; bool:
+        if len(self._buf) &lt; self._remaining:
+            return False
+        chunk = bytes(self._buf[:self._remaining])
+        del self._buf[:self._remaining]
+        if len(self._body) + len(chunk) &gt; self.max_body_bytes:
+            raise ParseError(&quot;body too large&quot;)
+        self._body += chunk
+        self._remaining = 0
+        self._state = &quot;chunk_crlf&quot;
+        return True
+
+    def _parse_chunk_crlf(self, out) -&gt; bool:
+        if len(self._buf) &lt; 1:
+            return False
+        if self._buf[0:1] != b&quot;\r&quot;:
+            raise ParseError(&quot;missing CRLF after chunk data&quot;)
+        if len(self._buf) &lt; 2:
+            return False
+        if bytes(self._buf[:2]) != b&quot;\r\n&quot;:
+            raise ParseError(&quot;missing CRLF after chunk data&quot;)
+        del self._buf[:2]
+        self._state = &quot;chunk_size&quot;
+        return True
+
+    def _parse_trailers(self, out) -&gt; bool:
+        line = self._extract_line(count_header=False)
+        if line is None:
+            return False
+        if line == b&quot;&quot;:
+            self._complete(out)
+            return True
+        parsed = self._parse_header_line(line)
+        if parsed is not None:
+            self._trailers.append(parsed)
+        return True
+```</pre></details></div></div></div></section><section class='task' id='c3_go_singleflight'><div class='thdr'><h2>[C] c3_go_singleflight — Bounded Single-Flight Cache (Go -race)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (6/6)</span> <span class='muted'>5,216 tok &middot; 123.7s</span></div><div class='diag'>All checks passed.</div><details><summary>response (4,288 chars)</summary><pre>```go
+package sfcache
+
+import (
+	&quot;context&quot;
+	&quot;fmt&quot;
+	&quot;sync&quot;
+)
+
+type FetchFunc func(ctx context.Context, key string) ([]byte, error)
+
+type Stats struct {
+	Hits                int64
+	Misses              int64
+	InFlight            int64
+	MaxObservedInFlight int64
+}
+
+type call struct {
+	done          chan struct{}
+	val           []byte
+	err           error
+	waiters       int
+	started       bool
+	finished      bool
+	invalidated   bool
+	fetchCancel   context.CancelFunc
+	abandonCh     chan struct{}
+	abandonClosed bool
+}
+
+type Cache struct {
+	mu           sync.Mutex
+	entries      map[string][]byte
+	inflight     map[string]*call
+	maxInFlight  int
+	fetch        FetchFunc
+	sem          chan struct{}
+	hits         int64
+	misses       int64
+	inFlight     int64
+	maxInFlightObs int64
+}
+
+func New(maxInFlight int, fetch FetchFunc) *Cache {
+	if maxInFlight &lt;= 0 {
+		maxInFlight = 1
+	}
+	return &amp;Cache{
+		entries:     make(map[string][]byte),
+		inflight:    make(map[string]*call),
+		maxInFlight: maxInFlight,
+		fetch:       fetch,
+		sem:         make(chan struct{}, maxInFlight),
+	}
+}
+
+func (c *Cache) Get(ctx context.Context, key string) ([]byte, error) {
+	c.mu.Lock()
+	if v, ok := c.entries[key]; ok {
+		c.hits++
+		cp := append([]byte(nil), v...)
+		c.mu.Unlock()
+		return cp, nil
+	}
+	cl, ok := c.inflight[key]
+	if ok {
+		cl.waiters++
+		c.mu.Unlock()
+		return c.wait(ctx, cl)
+	}
+	cl = &amp;call{
+		done:      make(chan struct{}),
+		waiters:   1,
+		abandonCh: make(chan struct{}),
+	}
+	c.inflight[key] = cl
+	c.misses++
+	c.mu.Unlock()
+
+	go c.runFetch(key, cl)
+	return c.wait(ctx, cl)
+}
+
+func (c *Cache) wait(ctx context.Context, cl *call) ([]byte, error) {
+	select {
+	case &lt;-cl.done:
+		if cl.err != nil {
+			return nil, cl.err
+		}
+		return append([]byte(nil), cl.val...), nil
+	case &lt;-ctx.Done():
+		c.mu.Lock()
+		cl.waiters--
+		var fc context.CancelFunc
+		if cl.waiters == 0 &amp;&amp; !cl.finished {
+			if cl.started {
+				fc = cl.fetchCancel
+			} else if !cl.abandonClosed {
+				close(cl.abandonCh)
+				cl.abandonClosed = true
+			}
+		}
+		c.mu.Unlock()
+		if fc != nil {
+			fc()
+		}
+		return nil, ctx.Err()
+	}
+}
+
+func (c *Cache) Invalidate(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.entries, key)
+	if cl, ok := c.inflight[key]; ok {
+		cl.invalidated = true
+	}
+}
+
+func (c *Cache) Stats() Stats {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return Stats{
+		Hits:                c.hits,
+		Misses:              c.misses,
+		InFlight:            c.inFlight,
+		MaxObservedInFlight: c.maxInFlightObs,
+	}
+}
+
+func (c *Cache) finishWithoutFetch(key string, cl *call, err error) {
+	c.mu.Lock()
+	cl.finished = true
+	cl.err = err
+	if c.inflight[key] == cl {
+		delete(c.inflight, key)
+	}
+	c.mu.Unlock()
+	close(cl.done)
+}
+
+func (c *Cache) runFetch(key string, cl *call) {
+	// Acquire semaphore, respecting abandonment when all waiters go away.
+	for {
+		c.mu.Lock()
+		if cl.finished {
+			c.mu.Unlock()
+			return
+		}
+		if cl.waiters == 0 &amp;&amp; !cl.started {
+			c.mu.Unlock()
+			c.finishWithoutFetch(key, cl, context.Canceled)
+			return
+		}
+		ch := cl.abandonCh
+		c.mu.Unlock()
+
+		select {
+		case c.sem &lt;- struct{}{}:
+			goto acquired
+		case &lt;-ch:
+			c.mu.Lock()
+			if cl.waiters &gt; 0 &amp;&amp; !cl.finished {
+				cl.abandonCh = make(chan struct{})
+				cl.abandonClosed = false
+			}
+			c.mu.Unlock()
+			// Loop again; if waiters dropped to zero the top check will finish.
+		}
+	}
+
+acquired:
+	c.mu.Lock()
+	cl.started = true
+	if cl.waiters == 0 {
+		c.mu.Unlock()
+		&lt;-c.sem
+		c.finishWithoutFetch(key, cl, context.Canceled)
+		return
+	}
+	fetchCtx, cancel := context.WithCancel(context.Background())
+	cl.fetchCancel = cancel
+	c.inFlight++
+	if c.inFlight &gt; c.maxInFlightObs {
+		c.maxInFlightObs = c.inFlight
+	}
+	c.mu.Unlock()
+
+	var val []byte
+	var err error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				val = nil
+				err = fmt.Errorf(&quot;sfcache: fetch panicked: %v&quot;, r)
+			}
+		}()
+		if c.fetch == nil {
+			err = fmt.Errorf(&quot;sfcache: nil fetch function&quot;)
+			return
+		}
+		val, err = c.fetch(fetchCtx, key)
+	}()
+
+	cancel()
+
+	c.mu.Lock()
+	cl.finished = true
+	cl.val = val
+	cl.err = err
+	if err == nil &amp;&amp; !cl.invalidated {
+		c.entries[key] = append([]byte(nil), val...)
+	}
+	if c.inflight[key] == cl {
+		delete(c.inflight, key)
+	}
+	c.inFlight--
+	if c.inFlight &lt; 0 {
+		c.inFlight = 0
+	}
+	c.mu.Unlock()
+
+	&lt;-c.sem
+	close(cl.done)
+}
+```</pre></details></div></div></div></section><section class='task' id='c4_ts_scheduler'><div class='thdr'><h2>[C] c4_ts_scheduler — Priority DAG Async Runner (TypeScript)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (5/5)</span> <span class='muted'>4,879 tok &middot; 93.9s</span></div><div class='diag'>All checks passed.</div><details><summary>response (9,987 chars)</summary><pre>```ts
+export interface TaskSpec&lt;T = unknown&gt; {
+  id: string;
+  deps: string[];
+  priority: number;
+  timeoutMs?: number;
+  retries?: number;
+  run: (ctx: { signal: AbortSignal; depResults: Record&lt;string, unknown&gt; }) =&gt; Promise&lt;T&gt; | T;
+}
+
+export interface RunOptions {
+  concurrency: number;
+  signal?: AbortSignal;
+}
+
+export interface RunReport {
+  results: Record&lt;string, unknown&gt;;
+  startOrder: string[];
+  maxInFlight: number;
+}
+
+export async function runDAG(tasks: TaskSpec[], opts: RunOptions): Promise&lt;RunReport&gt; {
+  if (!Number.isInteger(opts.concurrency) || opts.concurrency &lt; 1) {
+    throw new RangeError(&quot;concurrency must be an integer &gt;= 1&quot;);
+  }
+
+  const byId = new Map&lt;string, TaskSpec&gt;();
+  for (const task of tasks) {
+    if (byId.has(task.id)) {
+      throw new Error(`Duplicate task id: ${task.id}`);
+    }
+    byId.set(task.id, task);
+  }
+
+  for (const task of tasks) {
+    for (const dep of task.deps) {
+      if (!byId.has(dep)) {
+        throw new Error(`Unknown dependency &#x27;${dep}&#x27; for task &#x27;${task.id}&#x27;`);
+      }
+    }
+  }
+
+  // Cycle detection (including self-dependency) via DFS.
+  const WHITE = 0;
+  const GRAY = 1;
+  const BLACK = 2;
+  const color = new Map&lt;string, number&gt;();
+  for (const id of byId.keys()) color.set(id, WHITE);
+  const visit = (id: string): boolean =&gt; {
+    color.set(id, GRAY);
+    const task = byId.get(id)!;
+    for (const dep of task.deps) {
+      const c = color.get(dep)!;
+      if (c === GRAY) return true;
+      if (c === WHITE &amp;&amp; visit(dep)) return true;
+    }
+    color.set(id, BLACK);
+    return false;
+  };
+  for (const id of byId.keys()) {
+    if (color.get(id) === WHITE &amp;&amp; visit(id)) {
+      throw new Error(&quot;Dependency graph contains a cycle&quot;);
+    }
+  }
+
+  if (tasks.length === 0) {
+    if (opts.signal?.aborted) {
+      throw opts.signal.reason ?? new Error(&quot;Aborted&quot;);
+    }
+    return { results: {}, startOrder: [], maxInFlight: 0 };
+  }
+
+  const results: Record&lt;string, unknown&gt; = {};
+  const startOrder: string[] = [];
+  let maxInFlight = 0;
+  let inFlightCount = 0;
+
+  let firstFailure: { error: unknown } | null = null;
+  const launched = new Set&lt;string&gt;();
+  const inFlight = new Set&lt;string&gt;();
+  const controllers = new Map&lt;string, AbortController&gt;();
+
+  let waiters: Array&lt;() =&gt; void&gt; = [];
+  const notify = (): void =&gt; {
+    const current = waiters;
+    waiters = [];
+    for (const resolve of current) resolve();
+  };
+  const waitForChange = (): Promise&lt;void&gt; =&gt;
+    new Promise&lt;void&gt;((resolve) =&gt; {
+      waiters.push(resolve);
+    });
+
+  const abortAllInFlight = (err: unknown): void =&gt; {
+    for (const controller of Array.from(controllers.values())) {
+      try {
+        controller.abort(err);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const setFirstFailure = (err: unknown): void =&gt; {
+    if (!firstFailure) {
+      firstFailure = { error: err };
+      abortAllInFlight(err);
+    }
+    notify();
+  };
+
+  const onExternalAbort = (): void =&gt; {
+    setFirstFailure(opts.signal?.reason ?? new Error(&quot;Aborted&quot;));
+  };
+
+  if (opts.signal) {
+    if (opts.signal.aborted) {
+      firstFailure = { error: opts.signal.reason ?? new Error(&quot;Aborted&quot;) };
+    } else {
+      opts.signal.addEventListener(&quot;abort&quot;, onExternalAbort, { once: true });
+    }
+  }
+
+  const runTaskLoop = async (task: TaskSpec): Promise&lt;void&gt; =&gt; {
+    const maxRetries = task.retries ?? 0;
+    let recorded = false;
+
+    try {
+      for (let attempt = 0; attempt &lt;= maxRetries; attempt++) {
+        if (firstFailure &amp;&amp; attempt &gt; 0) {
+          return;
+        }
+        const controller = new AbortController();
+        controllers.set(task.id, controller);
+        if (!recorded) {
+          startOrder.push(task.id);
+          recorded = true;
+        }
+
+        const depResults: Record&lt;string, unknown&gt; = {};
+        for (const dep of task.deps) {
+          depResults[dep] = results[dep];
+        }
+
+        let runPromise: Promise&lt;unknown&gt;;
+        try {
+          runPromise = Promise.resolve(
+            task.run({ signal: controller.signal, depResults }),
+          );
+        } catch (err) {
+          runPromise = Promise.reject(err);
+        }
+        // Prevent unhandled rejection if a race wins first.
+        runPromise.catch(() =&gt; {});
+
+        let timeoutTimer: ReturnType&lt;typeof setTimeout&gt; | undefined;
+        let graceTimer: ReturnType&lt;typeof setTimeout&gt; | undefined;
+        let timeoutError: unknown = undefined;
+        let hasTimeoutError = false;
+        let abortHandler: (() =&gt; void) | undefined;
+
+        const races: Array&lt;Promise&lt;unknown&gt;&gt; = [runPromise];
+
+        if (typeof task.timeoutMs === &quot;number&quot; &amp;&amp; task.timeoutMs &gt; 0) {
+          const timeoutMs = task.timeoutMs;
+          races.push(
+            new Promise&lt;never&gt;((_resolve, reject) =&gt; {
+              timeoutTimer = setTimeout(() =&gt; {
+                const err = new Error(
+                  `Task &#x27;${task.id}&#x27; timed out after ${timeoutMs}ms`,
+                );
+                timeoutError = err;
+                hasTimeoutError = true;
+                try {
+                  controller.abort(err);
+                } catch {
+                  // ignore
+                }
+                reject(err);
+              }, timeoutMs);
+            }),
+          );
+        }
+
+        // Bounded cleanup for tasks ignoring the signal: after an abort,
+        // force the attempt to settle shortly afterwards.
+        races.push(
+          new Promise&lt;never&gt;((_resolve, reject) =&gt; {
+            const schedule = (): void =&gt; {
+              graceTimer = setTimeout(() =&gt; {
+                reject(controller.signal.reason ?? new Error(&quot;Aborted&quot;));
+              }, 50);
+            };
+            if (controller.signal.aborted) {
+              schedule();
+            } else {
+              abortHandler = schedule;
+              controller.signal.addEventListener(&quot;abort&quot;, abortHandler, {
+                once: true,
+              });
+            }
+          }),
+        );
+
+        let outcome: { ok: true; value: unknown } | { ok: false; error: unknown };
+        try {
+          const value = await Promise.race(races);
+          outcome = { ok: true, value };
+        } catch (err) {
+          outcome = { ok: false, error: err };
+        } finally {
+          if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
+          if (graceTimer !== undefined) clearTimeout(graceTimer);
+          if (abortHandler !== undefined) {
+            try {
+              controller.signal.removeEventListener(&quot;abort&quot;, abortHandler);
+            } catch {
+              // ignore
+            }
+          }
+          if (controllers.get(task.id) === controller) {
+            controllers.delete(task.id);
+          }
+        }
+
+        if (outcome.ok) {
+          results[task.id] = outcome.value;
+          return;
+        }
+
+        const isTimeoutFailure = hasTimeoutError &amp;&amp; outcome.error === timeoutError;
+        // Failures caused by external / sibling cancellation do not retry.
+        const cancelled =
+          firstFailure !== null &amp;&amp;
+          !(isTimeoutFailure &amp;&amp; attempt === 0 &amp;&amp; false);
+        // If another failure (or external abort) appeared while running,
+        // this attempt was cancelled by it; do not retry.
+        const isGlobalCancel =
+          firstFailure !== null &amp;&amp; controller.signal.aborted &amp;&amp; !isTimeoutFailure;
+
+        if (isGlobalCancel) {
+          return;
+        }
+        if (cancelled &amp;&amp; firstFailure !== null &amp;&amp; attempt &gt; 0) {
+          return;
+        }
+
+        if (attempt &lt; maxRetries &amp;&amp; !firstFailure) {
+          continue;
+        }
+        if (attempt &lt; maxRetries &amp;&amp; firstFailure &amp;&amp; !isGlobalCancel) {
+          // A failure was recorded by another task only after this attempt
+          // settled normally; still respect no-retry on cancellation.
+          return;
+        }
+
+        setFirstFailure(outcome.error);
+        return;
+      }
+    } finally {
+      inFlight.delete(task.id);
+      inFlightCount = Math.max(0, inFlightCount - 1);
+      notify();
+    }
+  };
+
+  const launch = (task: TaskSpec): void =&gt; {
+    launched.add(task.id);
+    inFlight.add(task.id);
+    inFlightCount++;
+    if (inFlightCount &gt; maxInFlight) maxInFlight = inFlightCount;
+    void runTaskLoop(task);
+  };
+
+  try {
+    while (true) {
+      if (Object.keys(results).length === tasks.length) {
+        break;
+      }
+      if (firstFailure &amp;&amp; inFlight.size === 0) {
+        throw firstFailure.error;
+      }
+
+      if (!firstFailure &amp;&amp; inFlight.size &lt; opts.concurrency) {
+        const ready: TaskSpec[] = [];
+        for (const task of tasks) {
+          if (launched.has(task.id)) continue;
+          let depsDone = true;
+          for (const dep of task.deps) {
+            if (!(dep in results)) {
+              depsDone = false;
+              break;
+            }
+          }
+          if (depsDone) ready.push(task);
+        }
+        ready.sort((a, b) =&gt; {
+          if (b.priority !== a.priority) return b.priority - a.priority;
+          return a.id &lt; b.id ? -1 : a.id &gt; b.id ? 1 : 0;
+        });
+        let launchedAny = false;
+        for (const task of ready) {
+          if (firstFailure) break;
+          if (inFlight.size &gt;= opts.concurrency) break;
+          launch(task);
+          launchedAny = true;
+        }
+        if (launchedAny) {
+          if (inFlight.size &gt;= opts.concurrency || firstFailure) {
+            await waitForChange();
+          }
+          continue;
+        }
+      }
+
+      if (inFlight.size &gt; 0) {
+        await waitForChange();
+        continue;
+      }
+
+      if (firstFailure) {
+        throw firstFailure.error;
+      }
+
+      // No in-flight, no ready, and no failure: should be unreachable
+      // after validation, but avoid spinning forever.
+      if (Object.keys(results).length &lt; tasks.length) {
+        throw new Error(&quot;Dependency graph contains a cycle&quot;);
+      }
+      break;
+    }
+  } finally {
+    if (opts.signal) {
+      opts.signal.removeEventListener(&quot;abort&quot;, onExternalAbort);
+    }
+  }
+
+  return { results, startOrder, maxInFlight };
+}
+```</pre></details></div></div></div></section><section class='task' id='c5_perf_index'><div class='thdr'><h2>[C] c5_perf_index — Perf-Gated Query Engine Optimization</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (3/3)</span> <span class='muted'>3,811 tok &middot; 90.8s</span></div><div class='diag'>All checks passed.</div><details><summary>response (5,783 chars)</summary><pre>```python
+import bisect
+import heapq
+
+
+class QueryEngine:
+    def __init__(self) -&gt; None:
+        # doc_id -&gt; tag set / score / timestamp (separate dicts for fast lookup)
+        self._tags: dict[int, set[str]] = {}
+        self._scores: dict[int, float] = {}
+        self._ts: dict[int, int] = {}
+        # tag -&gt; set of doc_ids (inverted index)
+        self._postings: dict[str, set[int]] = {}
+        # sorted by (-score, doc_id): score descending, doc_id ascending
+        self._by_score: list[tuple[float, int]] = []
+
+    def add_doc(self, doc_id: int, tags: set[str] | list[str], score: float, ts: int) -&gt; None:
+        new_tags = set(tags)
+        new_score = float(score)
+        new_ts = int(ts)
+
+        old_tags = self._tags.get(doc_id)
+        if old_tags is not None:
+            # Remove stale entries from the old version.
+            postings = self._postings
+            for t in old_tags:
+                s = postings.get(t)
+                if s is not None:
+                    s.discard(doc_id)
+                    if not s:
+                        del postings[t]
+            old_score = self._scores[doc_id]
+            idx = bisect.bisect_left(self._by_score, (-old_score, doc_id))
+            if idx &lt; len(self._by_score) and self._by_score[idx] == (-old_score, doc_id):
+                del self._by_score[idx]
+
+        self._tags[doc_id] = new_tags
+        self._scores[doc_id] = new_score
+        self._ts[doc_id] = new_ts
+
+        postings = self._postings
+        for t in new_tags:
+            s = postings.get(t)
+            if s is None:
+                postings[t] = {doc_id}
+            else:
+                s.add(doc_id)
+
+        bisect.insort(self._by_score, (-new_score, doc_id))
+
+    def remove_doc(self, doc_id: int) -&gt; bool:
+        old_tags = self._tags.pop(doc_id, None)
+        if old_tags is None:
+            return False
+        old_score = self._scores.pop(doc_id)
+        self._ts.pop(doc_id, None)
+
+        postings = self._postings
+        for t in old_tags:
+            s = postings.get(t)
+            if s is not None:
+                s.discard(doc_id)
+                if not s:
+                    del postings[t]
+
+        idx = bisect.bisect_left(self._by_score, (-old_score, doc_id))
+        if idx &lt; len(self._by_score) and self._by_score[idx] == (-old_score, doc_id):
+            del self._by_score[idx]
+        return True
+
+    def query(
+        self,
+        required_tags: set[str] | list[str],
+        min_score: float,
+        ts_start: int,
+        ts_end: int,
+        limit: int,
+    ) -&gt; list[int]:
+        if limit &lt;= 0 or ts_start &gt; ts_end:
+            return []
+
+        req_set = set(required_tags)
+        scores = self._scores
+        ts_dict = self._ts
+        by_score = self._by_score
+
+        if not req_set:
+            # Scan in score order; first `limit` ts-passing docs are the answer.
+            result: list[int] = []
+            append = result.append
+            for neg_score, doc_id in by_score:
+                if -neg_score &lt; min_score:
+                    break
+                t = ts_dict[doc_id]
+                if ts_start &lt;= t &lt;= ts_end:
+                    append(doc_id)
+                    if len(result) &gt;= limit:
+                        break
+            return result
+
+        # Pick the rarest required tag.
+        postings = self._postings
+        smallest_tag = None
+        smallest_set = None
+        for t in req_set:
+            s = postings.get(t)
+            if s is None:
+                return []
+            if smallest_set is None or len(s) &lt; len(smallest_set):
+                smallest_tag = t
+                smallest_set = s
+                if len(s) == 0:
+                    return []
+
+        assert smallest_set is not None
+
+        # Very selective tag -&gt; drive from the posting list.
+        # Otherwise drive from the score-sorted list and stop at `limit`.
+        if len(smallest_set) &lt;= 4000:
+            if len(req_set) == 1:
+                candidates: list[tuple[float, int]] = []
+                for doc_id in smallest_set:
+                    sc = scores[doc_id]
+                    if sc &gt;= min_score:
+                        t = ts_dict[doc_id]
+                        if ts_start &lt;= t &lt;= ts_end:
+                            candidates.append((-sc, doc_id))
+            else:
+                other_postings = [postings[t] for t in req_set if t != smallest_tag]
+                candidates = []
+                for doc_id in smallest_set:
+                    sc = scores[doc_id]
+                    if sc &lt; min_score:
+                        continue
+                    t = ts_dict[doc_id]
+                    if t &lt; ts_start or t &gt; ts_end:
+                        continue
+                    ok = True
+                    for ps in other_postings:
+                        if doc_id not in ps:
+                            ok = False
+                            break
+                    if ok:
+                        candidates.append((-sc, doc_id))
+            if not candidates:
+                return []
+            if limit &gt;= len(candidates):
+                candidates.sort()
+                return [doc_id for _, doc_id in candidates]
+            return [doc_id for _, doc_id in heapq.nsmallest(limit, candidates)]
+
+        # Score-ordered scan with early termination at `limit`.
+        tags_dict = self._tags
+        result = []
+        append = result.append
+        for neg_score, doc_id in by_score:
+            if -neg_score &lt; min_score:
+                break
+            t = ts_dict[doc_id]
+            if t &lt; ts_start or t &gt; ts_end:
+                continue
+            if req_set.issubset(tags_dict[doc_id]):
+                append(doc_id)
+                if len(result) &gt;= limit:
+                    break
+        return result
+```</pre></details></div></div></div></section><section class='task' id='c6_audit_f1'><div class='thdr'><h2>[C] c6_audit_f1 — Precision/Recall Code Audit (F1)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 9.09/10 (5/6)</span> <span class='muted'>1,476 tok &middot; 51.4s</span></div><div class='diag'>FN: missed line~94 (error_handling)</div><details><summary>response (749 chars)</summary><pre>```json
+{
+  &quot;bugs&quot;: [
+    {&quot;line&quot;: 45, &quot;category&quot;: &quot;sql_injection&quot;, &quot;explanation&quot;: &quot;tag interpolated directly into SQL via f-string instead of parameterized query&quot;},
+    {&quot;line&quot;: 50, &quot;category&quot;: &quot;path_traversal&quot;, &quot;explanation&quot;: &quot;startswith check on unresolved path allows ../ segments to escape work_dir&quot;},
+    {&quot;line&quot;: 53, &quot;category&quot;: &quot;resource_leak&quot;, &quot;explanation&quot;: &quot;open() without context manager or try/finally leaks file handle if write fails&quot;},
+    {&quot;line&quot;: 70, &quot;category&quot;: &quot;concurrency&quot;, &quot;explanation&quot;: &quot;check-and-set of _inflight done without lock, TOCTOU race allows duplicate concurrent execution&quot;},
+    {&quot;line&quot;: 84, &quot;category&quot;: &quot;logic_boundary&quot;, &quot;explanation&quot;: &quot;range uses len(items)-1, dropping the last item from final batch&quot;}
+  ]
+}
+```</pre></details></div></div></div></section><section class='task' id='b1_ctx32k'><div class='thdr'><h2>[B] b1_ctx32k — Deep Context ~32K: Multi-Tenant Rate Limiter</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-lo'>s1: 0.00/10 (0/3)</span> <span class='muted'>1,487 tok &middot; 53.4s</span></div><div class='diag'>git apply failed: strict: error: corrupt patch at /tmp/tmpblryuk8e/.smarts_candidate.patch:28 | recount: error: patch failed: config/resolver.py:4
+error: config/resolver.py: patch does not apply</div><details><summary>response (4,151 chars)</summary><pre>```diff
+--- a/config/resolver.py
++++ b/config/resolver.py
+@@ -4,17 +4,21 @@ from config.defaults import DEFAULT_RATE_LIMIT
+ 
+ 
+ def canonical_tenant(tenant_id: str) -&gt; str:
+-    # BUG 1: preserves whitespace/case inconsistently vs middleware!
+-    return tenant_id
++    return tenant_id.strip().lower()
+ 
+ 
+ def resolve_policy(tenant_id: str, overrides: dict[str, dict]) -&gt; dict:
+     tid = canonical_tenant(tenant_id)
+-    custom = overrides.get(tid, {})
+-    # BUG 2: `custom.get(k) or default` treats explicit 0 / 0.0 / False as falsy!
++    normalized = {canonical_tenant(k): v for k, v in overrides.items()}
++    custom = normalized.get(tid, {})
+     return {
+-        &quot;requests_per_sec&quot;: custom.get(&quot;requests_per_sec&quot;) or DEFAULT_RATE_LIMIT[&quot;requests_per_sec&quot;],
+-        &quot;burst_capacity&quot;: custom.get(&quot;burst_capacity&quot;) or DEFAULT_RATE_LIMIT[&quot;burst_capacity&quot;],
+-        &quot;enabled&quot;: custom.get(&quot;enabled&quot;) if custom.get(&quot;enabled&quot;) is not None else DEFAULT_RATE_LIMIT[&quot;enabled&quot;],
++        &quot;requests_per_sec&quot;: custom.get(&quot;requests_per_sec&quot;) if custom.get(&quot;requests_per_sec&quot;) is not None else DEFAULT_RATE_LIMIT[&quot;requests_per_sec&quot;],
++        &quot;burst_capacity&quot;: custom.get(&quot;burst_capacity&quot;) if custom.get(&quot;burst_capacity&quot;) is not None else DEFAULT_RATE_LIMIT[&quot;burst_capacity&quot;],
++        &quot;enabled&quot;: custom.get(&quot;enabled&quot;) if custom.get(&quot;enabled&quot;) is not None else DEFAULT_RATE_LIMIT[&quot;enabled&quot;],
+     }
+--- a/services/ratelimit/bucket.py
++++ b/services/ratelimit/bucket.py
+@@ -13,15 +13,17 @@ class TokenBucket:
+     def allow(self, cost: float, now: float) -&gt; bool:
+         if cost &lt; 0:
+             raise ValueError(&quot;cost must be non-negative&quot;)
+-        # BUG 3a: backward/jittered clock (now &lt; last_ts) subtracts tokens and corrupts last_ts
+-        elapsed = now - self.last_ts
+-        # BUG 3b: adds elapsed * rate AFTER clamping or clamps cost wrong -&gt; actually if capacity==0,
+-        # refill still needs clamp &lt;= capacity, and when now &lt; last_ts we must clamp elapsed &gt;= 0
+-        # AND not advance last_ts backwards. Also deduct BEFORE refill instead of AFTER!
+-        self.tokens = self.tokens - cost
+-        self.tokens = min(self.capacity, self.tokens + elapsed * self.rate_per_sec)
+-        self.last_ts = now
+-        if self.tokens &lt; 0:
+-            return False
+-        return True
++        elapsed = max(0.0, now - self.last_ts)
++        # Refill first, clamped to capacity, then check/deduct only on success.
++        self.tokens = min(self.capacity, self.tokens + elapsed * self.rate_per_sec)
++        if now &gt; self.last_ts:
++            self.last_ts = now
++        if self.tokens &lt; cost:
++            return False
++        self.tokens -= cost
++        # Guard against any negative balance (e.g. cost == tokens handled above).
++        if self.tokens &lt; 0:
++            self.tokens = 0.0
++        return True
+--- a/services/gateway/middleware.py
++++ b/services/gateway/middleware.py
+@@ -1,20 +1,20 @@
+ &quot;&quot;&quot;Gateway rate-limit check entry point.&quot;&quot;&quot;
+-from config.resolver import resolve_policy
++from config.resolver import canonical_tenant, resolve_policy
+ from services.ratelimit.bucket import TokenBucket
+ 
+ 
+ class RateLimitGateway:
+     def __init__(self, overrides: dict[str, dict] | None = None) -&gt; None:
+-        # Store canonicalized lowercase/stripped override keys?
+-        self.overrides = overrides or {}
++        self.overrides = {canonical_tenant(k): v for k, v in (overrides or {}).items()}
+         self.buckets: dict[str, TokenBucket] = {}
+ 
+     def check_request(self, raw_tenant_id: str, now: float, cost: float = 1.0) -&gt; tuple[bool, str]:
+-        # BUG 4: upper/whitespace tenant IDs create duplicate buckets &amp; bypass policy overrides!
+-        tid = raw_tenant_id
++        tid = canonical_tenant(raw_tenant_id)
+         policy = resolve_policy(tid, self.overrides)
+         if not policy[&quot;enabled&quot;]:
+             return False, &quot;tenant_disabled&quot;
+         b = self.buckets.get(tid)
+         if b is None:
+             b = TokenBucket(policy[&quot;requests_per_sec&quot;], policy[&quot;burst_capacity&quot;], now)
+             self.buckets[tid] = b
+         ok = b.allow(cost, now)
+         return ok, &quot;ok&quot; if ok else &quot;rate_limited&quot;
+```</pre></details></div></div></div></section><section class='task' id='b2_ctx64k'><div class='thdr'><h2>[B] b2_ctx64k — Deep Context ~64K: Double-Entry Billing Ledger</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-lo'>s1: 0.00/10 (0/3)</span> <span class='muted'>1,760 tok &middot; 141.7s</span></div><div class='diag'>git apply failed: strict: error: corrupt patch at /tmp/tmplhjx_75u/.smarts_candidate.patch:16 | recount: error: patch failed: common/money.py:2
+error: common/money.py: patch does not apply</div><details><summary>response (3,247 chars)</summary><pre>```diff
+--- a/common/money.py
++++ b/common/money.py
+@@ -2,6 +2,8 @@
+ &quot;&quot;&quot;Money parsing and exact integer cent conversion.&quot;&quot;&quot;
+ from decimal import Decimal, ROUND_HALF_UP
+ 
+ 
+ def to_cents(amount: str | int | Decimal) -&gt; int:
+-    # BUG 1: float(amount) introduces binary FP precision drift (e.g. &quot;19.99&quot; -&gt; 1998 or wrong)
+-    return int(float(amount) * 100)
++    value = amount if isinstance(amount, Decimal) else Decimal(str(amount))
++    cents = (value * 100).quantize(Decimal(&quot;1&quot;), rounding=ROUND_HALF_UP)
++    return int(cents)
+--- a/services/ledger/idempotency.py
++++ b/services/ledger/idempotency.py
+@@ -13,8 +13,7 @@
+ 
+     @staticmethod
+     def fingerprint(payload: dict) -&gt; str:
+-        # BUG 2: ignores amount_cents and currency when hashing payload -&gt; silent collision!
+-        canonical = json.dumps({&quot;account&quot;: payload.get(&quot;account&quot;), &quot;ref&quot;: payload.get(&quot;ref&quot;)}, sort_keys=True)
++        canonical = json.dumps(payload, sort_keys=True, default=str)
+         return hashlib.sha256(canonical.encode()).hexdigest()
+ 
+     def check_or_store(self, key: str, payload: dict, result: dict | None = None) -&gt; dict | None:
+--- a/services/ledger/journal.py
++++ b/services/ledger/journal.py
+@@ -20,17 +20,19 @@
+         if cached is not None:
+             return cached
+ 
+-        # BUG 3: mutates self.balances BEFORE checking that debits == credits (non-atomic on failure!)
+         total = 0
+         parsed_legs = []
+         for account, side, amt_str in legs:
+             cents = to_cents(amt_str)
+             signed = cents if side == &quot;debit&quot; else -cents
+-            self.balances[account] = self.balances.get(account, 0) + signed
+             total += signed
+             parsed_legs.append((account, side, cents))
+ 
+         if total != 0:
+             raise UnbalancedEntryError(f&quot;entry unbalanced by {total} cents&quot;)
+ 
++        for account, side, cents in parsed_legs:
++            signed = cents if side == &quot;debit&quot; else -cents
++            self.balances[account] = self.balances.get(account, 0) + signed
++
+         rec = {&quot;key&quot;: idem_key, &quot;currency&quot;: currency, &quot;legs&quot;: parsed_legs}
+         self.entries.append(rec)
+         self.idem.check_or_store(idem_key, payload, result=rec)
+         return rec
+--- a/services/billing/settlement.py
++++ b/services/billing/settlement.py
+@@ -14,10 +14,11 @@
+         )
+ 
+     def reverse_payment(self, tx_id: str, customer_acct: str, merchant_acct: str, amount: str) -&gt; dict:
+-        # BUG 4: Uses wall/attempt-varying key instead of stable idempotent key for reversal,
+-        # OR never records tx_id / checks reversed_txs before posting!
+-        seq = len(self.journal.entries) + 1
++        if tx_id in self.reversed_txs:
++            return self.journal.post(
++                f&quot;rev:{tx_id}&quot;,
++                [(merchant_acct, &quot;credit&quot;, amount), (customer_acct, &quot;debit&quot;, amount)],
++            )
++        result = self.journal.post(
++            f&quot;rev:{tx_id}&quot;,
++            [(merchant_acct, &quot;credit&quot;, amount), (customer_acct, &quot;debit&quot;, amount)],
++        )
++        self.reversed_txs.add(tx_id)
++        return result
+-        return self.journal.post(
+-            f&quot;rev:{tx_id}:{seq}&quot;,
+-            [(merchant_acct, &quot;credit&quot;, amount), (customer_acct, &quot;debit&quot;, amount)],
+-        )
+```</pre></details></div></div></div></section><section class='task' id='b3_ctx128k'><div class='thdr'><h2>[B] b3_ctx128k — Deep Context ~128K: Distributed Lease &amp; Checkpoint Worker</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-lo'>s1: 0.00/10 (0/3)</span> <span class='muted'>1,661 tok &middot; 221.5s</span></div><div class='diag'>git apply failed: strict: error: corrupt patch at /tmp/tmppb2o0mrl/.smarts_candidate.patch:15 | recount: error: patch failed: services/coord/lease.py:27
+error: services/coord/lease.py: patch does not apply</div><details><summary>response (2,840 chars)</summary><pre>```diff
+--- a/services/coord/lease.py
++++ b/services/coord/lease.py
+@@ -27,7 +27,9 @@ class LeaseManager:
+     def renew(self, job_id: str, worker_id: str, token: int, now: float, ttl: float) -&gt; dict:
+         rec = self._leases.get(job_id)
+         if rec is None or rec[&quot;worker_id&quot;] != worker_id or rec[&quot;fencing_token&quot;] != token:
+             raise LeaseError(&quot;invalid lease&quot;)
+-        # BUG 1: allows renewal even when now &gt;= rec[&quot;expires_at&quot;] (expired lease zombie!)
++        if now &gt;= rec[&quot;expires_at&quot;]:
++            raise LeaseError(&quot;lease expired&quot;)
+         rec[&quot;expires_at&quot;] = now + ttl
+         return dict(rec)
+--- a/services/coord/fencing.py
++++ b/services/coord/fencing.py
+@@ -13,10 +13,12 @@ class FencedStateStore:
+     def write(self, job_id: str, fencing_token: int, state: dict) -&gt; None:
+         prev = self._highest_token.get(job_id, 0)
+         # BUG 2: uses `&lt;` instead of `&lt;=`? Wait: if fencing_token &lt; prev, stale; what if prev &gt;= fencing_token?
+         # Wait: even worse — here it overwrites when fencing_token == 0 or checks `&gt;` inverted, or lets stale token pass!
+         # Let&#x27;s make it: rejects only if fencing_token &lt;= prev - 1? No, check: `if prev and fencing_token &gt; prev:` vs `&lt;`!
+         # Actually BUG 2: does NOT reject older token properly when prev is updated ONLY on state change or uses `&lt;` on equal?
+         # No: wait! Same worker can write multiple times with the SAME valid fencing_token!
+         # So `fencing_token &lt; prev` is VALID for same owner writing twice, whereas `fencing_token &lt; prev` REJECTS stale owner ONLY if prev was bumped!
+         # Look! Here the bug is: `if fencing_token &lt; 0` or `self._highest_token` isn&#x27;t checked at all (`if False` / missing check)!
++        if fencing_token &lt; prev:
++            raise StaleTokenError(f&quot;stale fencing token {fencing_token} &lt; {prev} for job {job_id}&quot;)
+         self._highest_token[job_id] = max(prev, fencing_token)
+         self._state[job_id] = dict(state)
+--- a/services/worker/checkpoint.py
++++ b/services/worker/checkpoint.py
+@@ -18,7 +18,7 @@ class CheckpointStore:
+         if len(items) &lt;= keep_last:
+             return 0
+-        # BUG 3: slices `items[:keep_last]` (keeps OLDEST checkpoints and drops NEWEST!)
+         removed = len(items) - keep_last
+-        self._logs[job_id] = items[:keep_last]
++        self._logs[job_id] = items[-keep_last:]
+         return removed
+--- a/services/worker/dlq.py
++++ b/services/worker/dlq.py
+@@ -17,6 +17,7 @@ class DeadLetterQueue:
+ 
+     def requeue(self, job_id: str, now: float) -&gt; dict:
+         entry = self.items.pop(job_id)
+-        # BUG 4: leaves exhausted attempt_count &amp; next_visible_at=inf untouched so workers skip/drop it!
++        entry[&quot;attempt_count&quot;] = 0
++        entry[&quot;next_visible_at&quot;] = now
+         self.ready_queue.append(entry)
+         return dict(entry)
+```</pre></details></div></div></div></section><section class='task' id='a1_async_cache_race'><div class='thdr'><h2>[A] a1_async_cache_race — Async Single-Flight + LRU Cache Fix (Python)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (2/2)</span> <span class='muted'>3,437 tok &middot; 113.8s</span> <span class='muted'>&middot; 6 turns, 0 tool errs</span></div><div class='diag'>All checks passed.</div><details><summary>final diff (2978 chars)</summary><pre>diff --git a/cache/lru.py b/cache/lru.py
+index 4f484e5..ff9d8f6 100644
+--- a/cache/lru.py
++++ b/cache/lru.py
+@@ -1,5 +1,6 @@
+ &quot;&quot;&quot;Bounded LRU storage.&quot;&quot;&quot;
+ from collections import OrderedDict
++from typing import Any
+ 
+ 
+ class BoundedLRU:
+@@ -9,19 +10,23 @@ class BoundedLRU:
+         self.maxsize = maxsize
+         self._data: OrderedDict[str, object] = OrderedDict()
+ 
+-    def get(self, key: str):
++    def get(self, key: str, default: Any = None):
+         if key not in self._data:
+-            return None
+-        # BUG: does not move key to end on hit!
++            return default
++        self._data.move_to_end(key)
+         return self._data[key]
+ 
+     def set(self, key: str, value: object) -&gt; None:
+         if key in self._data:
+             self._data[key] = value
++            self._data.move_to_end(key)
+             return
+         if len(self._data) &gt;= self.maxsize:
+             self._data.popitem(last=False)
+         self._data[key] = value
+ 
++    def __contains__(self, key: object) -&gt; bool:
++        return key in self._data
++
+     def __len__(self) -&gt; int:
+-        return len(self._data)
++        return len(self._data)
+\ No newline at end of file
+diff --git a/cache/service.py b/cache/service.py
+index f1dff0f..391bb36 100644
+--- a/cache/service.py
++++ b/cache/service.py
+@@ -2,6 +2,8 @@
+ import asyncio
+ from cache.lru import BoundedLRU
+ 
++_MISSING = object()
++
+ 
+ class AsyncCacheService:
+     def __init__(self, loader, maxsize: int = 64) -&gt; None:
+@@ -9,11 +11,33 @@ class AsyncCacheService:
+         self._lru = BoundedLRU(maxsize=maxsize)
+         self._inflight: dict[str, asyncio.Task] = {}
+ 
+-    async def get(self, key: str):
+-        cached = self._lru.get(key)
+-        if cached is not None:
+-            return cached
+-        # BUG: creates a fresh task on every call, no single-flight, and cancels hurt other waiters!
++    async def _fetch(self, key: str):
+         val = await self._loader(key)
++        # Only cache on success; exceptions propagate and are not cached.
+         self._lru.set(key, val)
+         return val
++
++    async def get(self, key: str):
++        cached = self._lru.get(key, _MISSING)
++        if cached is not _MISSING:
++            return cached
++
++        task = self._inflight.get(key)
++        if task is not None and task.done():
++            # Completed task but value not cached (error) or cleanup pending.
++            if self._inflight.get(key) is task:
++                del self._inflight[key]
++            task = None
++
++        if task is None:
++            task = asyncio.ensure_future(self._fetch(key))
++            self._inflight[key] = task
++
++            def _cleanup(done_task, _key=key, _task=task):
++                if self._inflight.get(_key) is _task:
++                    del self._inflight[_key]
++
++            task.add_done_callback(_cleanup)
++
++        # shield isolates caller cancellation from the shared task.
++        return await asyncio.shield(task)
+\ No newline at end of file
+</pre></details><details><summary>tool trajectory (6 turns)</summary><pre>[
+ {
+  &quot;turn&quot;: 1,
+  &quot;wall_s&quot;: 4.45,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Fixing the LRU recency and single-flight cache \u2014 first inspecting the current implementation.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;list_files&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;cache/__init__.py\ncache/lru.py\ncache/service.py\ntests/test_public.py&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 2,
+  &quot;wall_s&quot;: 2.99,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;cache/lru.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;Bounded LRU storage.\&quot;\&quot;\&quot;\n2: from collections import OrderedDict\n3: \n4: \n5: class BoundedLRU:\n6:     def __init__(self, maxsize: int = 128) -&gt; None:\n7:         if maxsize &lt; 1:\n8:             raise ValueError(\&quot;maxsize must be &gt;= 1\&quot;)\n9:         self.maxsize = maxsize\n10:         self._data: Ordere&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;cache/service.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;Async single-flight cache service.\&quot;\&quot;\&quot;\n2: import asyncio\n3: from cache.lru import BoundedLRU\n4: \n5: \n6: class AsyncCacheService:\n7:     def __init__(self, loader, maxsize: int = 64) -&gt; None:\n8:         self._loader = loader\n9:         self._lru = BoundedLRU(maxsize=maxsize)\n10:         self._in&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;tests/test_public.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: import asyncio\n2: import unittest\n3: from cache.service import AsyncCacheService\n4: \n5: \n6: class TestPublicCache(unittest.IsolatedAsyncioTestCase):\n7:     async def test_basic_single_flight(self):\n8:         calls = 0\n9: \n10:         async def loader(key: str):\n11:             nonlocal calls\n12:&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;cache/__init__.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 3,
+  &quot;wall_s&quot;: 31.29,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;The LRU never refreshes hits and the service reloads on every miss \u2014 now patching both to handle recency, deduplication, and falsy values.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;cache/lru.py&quot;,
+     &quot;content&quot;: &quot;\&quot;\&quot;\&quot;Bounded LRU storage.\&quot;\&quot;\&quot;\nfrom collections import OrderedDict\nfrom typing import Any\n\n\nclass BoundedLRU:\n    def __init__(self, maxsize: int = 128) -&gt; None:\n        if maxsize &lt; 1:\n            raise ValueError(\&quot;maxsize must be &gt;= 1\&quot;)\n        self.maxsize = maxsize\n        self._data: OrderedDict[str, object] = OrderedDict()\n\n    def get(self, key: str, default: Any = None):\n        if key not in self._data:\n            return default\n        self._data.move_to_end(key)\n        return self._data[key]\n\n    def set(self, key: str, value: object) -&gt; None:\n        if key in self._data:\n            self._data[key] = value\n            self._data.move_to_end(key)\n            return\n        if len(self._data) &gt;= self.maxsize:\n            self._data.popitem(last=False)\n        self._data[key] = value\n\n    def __contains__(self, key: object) -&gt; bool:\n        return key in self._data\n\n    def __len__(self) -&gt; int:\n        return len(self._data)&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote cache/lru.py (947 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 4,
+  &quot;wall_s&quot;: 25.71,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;cache/service.py&quot;,
+     &quot;content&quot;: &quot;\&quot;\&quot;\&quot;Async single-flight cache service.\&quot;\&quot;\&quot;\nimport asyncio\nfrom cache.lru import BoundedLRU\n\n_MISSING = object()\n\n\nclass AsyncCacheService:\n    def __init__(self, loader, maxsize: int = 64) -&gt; None:\n        self._loader = loader\n        self._lru = BoundedLRU(maxsize=maxsize)\n        self._inflight: dict[str, asyncio.Task] = {}\n\n    async def _fetch(self, key: str):\n        val = await self._loader(key)\n        # Only cache on success; exceptions propagate and are not cached.\n        self._lru.set(key, val)\n        return val\n\n    async def get(self, key: str):\n        cached = self._lru.get(key, _MISSING)\n        if cached is not _MISSING:\n            return cached\n\n        task = self._inflight.get(key)\n        if task is not None and task.done():\n            # Completed task but value not cached (error) or cleanup pending.\n            if self._inflight.get(key) is task:\n                del self._inflight[key]\n            task = None\n\n        if task is None:\n            task = asyncio.ensure_future(self._fetch(key))\n            self._inflight[key] = task\n\n            def _cleanup(done_task, _key=key, _task=task):\n                if self._inflight.get(_key) is _task:\n                    del self._inflight[_key]\n\n            task.add_done_callback(_cleanup)\n\n        # shield isolates caller cancellation from the shared task.\n        return await asyncio.shield(task)&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote cache/service.py (1386 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 5,
+  &quot;wall_s&quot;: 19.69,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;run_tests&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;[exit=0 in 0.08s]\n..\n----------------------------------------------------------------------\nRan 2 tests in 0.025s\n\nOK&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 6,
+  &quot;wall_s&quot;: 29.56,
+  &quot;finish&quot;: &quot;stop&quot;,
+  &quot;content_preview&quot;: &quot;Fixed `BoundedLRU` recency and `AsyncCacheService` single-flight behavior:\n\n- **LRU (`cache/lru.py`)**: `get` now calls `move_to_end` on hits; `set` updates existing keys and moves them to the end before inserting/evicting. Added sentinel-friendly `get(key, default)` and `__contains__`.\n- **Service (`cache/service.py`)**: Uses a sentinel to distinguish misses from cached falsy values (`None`, `0`,&quot;,
+  &quot;calls&quot;: []
+ }
+]</pre></details></div></div></div></section><section class='task' id='a2_sql_ledger_migration'><div class='thdr'><h2>[A] a2_sql_ledger_migration — Idempotent SQLite Migration &amp; Report (Python)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (1/1)</span> <span class='muted'>2,384 tok &middot; 66.8s</span> <span class='muted'>&middot; 5 turns, 0 tool errs</span></div><div class='diag'>All checks passed.</div><details><summary>final diff (3895 chars)</summary><pre>diff --git a/db/migrate.py b/db/migrate.py
+index ba21c57..ae1d0e9 100644
+--- a/db/migrate.py
++++ b/db/migrate.py
+@@ -3,8 +3,7 @@ import sqlite3
+ 
+ 
+ def apply_migrations(conn: sqlite3.Connection) -&gt; None:
+-    # BUG: Not idempotent! Running twice crashes with &quot;table already exists&quot; or duplicates rows!
+-    conn.execute(&quot;CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, country TEXT NOT NULL)&quot;)
+-    conn.execute(&quot;CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL)&quot;)
+-    conn.execute(&quot;CREATE TABLE order_items (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, qty INTEGER NOT NULL, unit_price_cents INTEGER NOT NULL)&quot;)
+-    conn.commit()
++    conn.execute(&quot;CREATE TABLE IF NOT EXISTS customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, country TEXT NOT NULL)&quot;)
++    conn.execute(&quot;CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL)&quot;)
++    conn.execute(&quot;CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, qty INTEGER NOT NULL, unit_price_cents INTEGER NOT NULL)&quot;)
++    conn.commit()
+\ No newline at end of file
+diff --git a/db/reports.py b/db/reports.py
+index 13b7f5f..9b57843 100644
+--- a/db/reports.py
++++ b/db/reports.py
+@@ -4,19 +4,45 @@ import sqlite3
+ 
+ def top_customers_by_country_2026(conn: sqlite3.Connection) -&gt; list[tuple[str, str, int]]:
+     &quot;&quot;&quot;
+-    Return `(country, customer_name, net_cents)` for the single highest-net-revenue customer per country
+-    for orders in year 2026 (`status = &#x27;paid&#x27;`, subtracting refunds where `refunded_cents` or partial refunds?
+-    Orders table has status in (&#x27;paid&#x27;, &#x27;refunded&#x27;, &#x27;pending&#x27;); paid orders with zero items have net 0!).
+-    Wait: let&#x27;s keep schema clean: tie-break by smaller `customer.id`, order output by `net_cents DESC, country ASC`.
++    Return `(country, customer_name, revenue_cents)` for the single
++    highest-revenue customer per country for `status = &#x27;paid&#x27;` orders
++    in year 2026. Paid orders with zero items count as 0 revenue.
++    Ties are broken by smaller `customers.id`; output is ordered by
++    `revenue_cents DESC, country ASC`.
+     &quot;&quot;&quot;
+-    # BUG: uses INNER JOIN (drops paid orders with 0 items), doesn&#x27;t filter status=&#x27;paid&#x27; &amp; 2026 properly,
+-    # ignores customer tiebreak by id!
+     sql = &quot;&quot;&quot;
+-    SELECT c.country, c.name, SUM(oi.qty * oi.unit_price_cents) AS rev
+-    FROM customers c
+-    JOIN orders o ON o.customer_id = c.id
+-    JOIN order_items oi ON oi.order_id = o.id
+-    GROUP BY c.country
+-    ORDER BY rev DESC
++    WITH per_customer AS (
++        SELECT
++            c.id AS customer_id,
++            c.country AS country,
++            c.name AS name,
++            COALESCE(SUM(oi.qty * oi.unit_price_cents), 0) AS revenue_cents
++        FROM customers c
++        JOIN orders o
++          ON o.customer_id = c.id
++         AND o.status = &#x27;paid&#x27;
++         AND substr(o.created_at, 1, 4) = &#x27;2026&#x27;
++        LEFT JOIN order_items oi
++          ON oi.order_id = o.id
++        GROUP BY c.id, c.country, c.name
++    ),
++    ranked AS (
++        SELECT
++            country,
++            name,
++            revenue_cents,
++            ROW_NUMBER() OVER (
++                PARTITION BY country
++                ORDER BY revenue_cents DESC, customer_id ASC
++            ) AS rn
++        FROM per_customer
++    )
++    SELECT country, name, revenue_cents
++    FROM ranked
++    WHERE rn = 1
++    ORDER BY revenue_cents DESC, country ASC
+     &quot;&quot;&quot;
+-    return list(conn.execute(sql).fetchall())
++    rows = conn.execute(sql).fetchall()
++    # Ensure revenue is a plain int (COALESCE/SUM already yields int,
++    # but guard against any float leakage from arithmetic).
++    return [(country, name, int(revenue)) for country, name, revenue in rows]
+\ No newline at end of file
+</pre></details><details><summary>tool trajectory (5 turns)</summary><pre>[
+ {
+  &quot;turn&quot;: 1,
+  &quot;wall_s&quot;: 6.08,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Fixing migration idempotency and the 2026 revenue report \u2014 inspecting the current code first.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;list_files&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;db/__init__.py\ndb/migrate.py\ndb/reports.py\ntests/test_public.py&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 2,
+  &quot;wall_s&quot;: 2.99,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;db/migrate.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;Database migrations.\&quot;\&quot;\&quot;\n2: import sqlite3\n3: \n4: \n5: def apply_migrations(conn: sqlite3.Connection) -&gt; None:\n6:     # BUG: Not idempotent! Running twice crashes with \&quot;table already exists\&quot; or duplicates rows!\n7:     conn.execute(\&quot;CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NU&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;db/reports.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;Revenue queries.\&quot;\&quot;\&quot;\n2: import sqlite3\n3: \n4: \n5: def top_customers_by_country_2026(conn: sqlite3.Connection) -&gt; list[tuple[str, str, int]]:\n6:     \&quot;\&quot;\&quot;\n7:     Return `(country, customer_name, net_cents)` for the single highest-net-revenue customer per country\n8:     for orders in year 2026 (`st&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;tests/test_public.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: import sqlite3\n2: import unittest\n3: from db.migrate import apply_migrations\n4: from db.reports import top_customers_by_country_2026\n5: \n6: \n7: class TestPublicLedgerDB(unittest.TestCase):\n8:     def test_idempotent_migrate_and_report(self):\n9:         conn = sqlite3.connect(\&quot;:memory:\&quot;)\n10:      &quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;db/__init__.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 3,
+  &quot;wall_s&quot;: 31.46,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;The bugs are clear: tables need `IF NOT EXISTS`, and the report needs a paid/2026 filter, left join, and per-country ranking. Implementing both fixes now.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;db/migrate.py&quot;,
+     &quot;content&quot;: &quot;\&quot;\&quot;\&quot;Database migrations.\&quot;\&quot;\&quot;\nimport sqlite3\n\n\ndef apply_migrations(conn: sqlite3.Connection) -&gt; None:\n    conn.execute(\&quot;CREATE TABLE IF NOT EXISTS customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, country TEXT NOT NULL)\&quot;)\n    conn.execute(\&quot;CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL)\&quot;)\n    conn.execute(\&quot;CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, qty INTEGER NOT NULL, unit_price_cents INTEGER NOT NULL)\&quot;)\n    conn.commit()&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote db/migrate.py (567 bytes)&quot;
+   },
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;db/reports.py&quot;,
+     &quot;content&quot;: &quot;\&quot;\&quot;\&quot;Revenue queries.\&quot;\&quot;\&quot;\nimport sqlite3\n\n\ndef top_customers_by_country_2026(conn: sqlite3.Connection) -&gt; list[tuple[str, str, int]]:\n    \&quot;\&quot;\&quot;\n    Return `(country, customer_name, revenue_cents)` for the single\n    highest-revenue customer per country for `status = &#x27;paid&#x27;` orders\n    in year 2026. Paid orders with zero items count as 0 revenue.\n    Ties are broken by smaller `customers.id`; output is ordered by\n    `revenue_cents DESC, country ASC`.\n    \&quot;\&quot;\&quot;\n    sql = \&quot;\&quot;\&quot;\n    WITH per_customer AS (\n        SELECT\n            c.id AS customer_id,\n            c.country AS country,\n            c.name AS name,\n            COALESCE(SUM(oi.qty * oi.unit_price_cents), 0) AS revenue_cents\n        FROM customers c\n        JOIN orders o\n          ON o.customer_id = c.id\n         AND o.status = &#x27;paid&#x27;\n         AND substr(o.created_at, 1, 4) = &#x27;2026&#x27;\n        LEFT JOIN order_items oi\n          ON oi.order_id = o.id\n        GROUP BY c.id, c.country, c.name\n    ),\n    ranked AS (\n        SELECT\n            country,\n            name,\n            revenue_cents,\n            ROW_NUMBER() OVER (\n                PARTITION BY country\n                ORDER BY revenue_cents DESC, customer_id ASC\n            ) AS rn\n        FROM per_customer\n    )\n    SELECT country, name, revenue_cents\n    FROM ranked\n    WHERE rn = 1\n    ORDER BY revenue_cents DESC, country ASC\n    \&quot;\&quot;\&quot;\n    rows = conn.execute(sql).fetchall()\n    # Ensure revenue is a plain int (COALESCE/SUM already yields int,\n    # but guard against any float leakage from arithmetic).\n    return [(country, name, int(revenue)) for country, name, revenue in rows]&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote db/reports.py (1611 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 4,
+  &quot;wall_s&quot;: 13.7,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;run_tests&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;[exit=0 in 0.04s]\n.\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nOK&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 5,
+  &quot;wall_s&quot;: 12.55,
+  &quot;finish&quot;: &quot;stop&quot;,
+  &quot;content_preview&quot;: &quot;Fixed both files and verified with `run_tests` (1 test passed):\n\n- **`db/migrate.py`**: Changed all `CREATE TABLE` statements to `CREATE TABLE IF NOT EXISTS`, making `apply_migrations` safely idempotent on repeated runs while preserving existing data.\n- **`db/reports.py`**: Rewrote `top_customers_by_country_2026` to aggregate revenue per customer using a `LEFT JOIN` to `order_items` (so paid order&quot;,
+  &quot;calls&quot;: []
+ }
+]</pre></details></div></div></div></section><section class='task' id='a3_go_worker_pool'><div class='thdr'><h2>[A] a3_go_worker_pool — Go Worker Pool Deadlock &amp; Data Race Fix (Go -race)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (2/2)</span> <span class='muted'>2,602 tok &middot; 101.5s</span> <span class='muted'>&middot; 6 turns, 0 tool errs</span></div><div class='diag'>All checks passed.</div><details><summary>final diff (2323 chars)</summary><pre>diff --git a/metrics.go b/metrics.go
+index 000ea9c..8169c8a 100644
+--- a/metrics.go
++++ b/metrics.go
+@@ -1,6 +1,9 @@
+ package pool
+ 
++import &quot;sync&quot;
++
+ type Metrics struct {
++	mu     sync.RWMutex
+ 	counts map[string]int
+ }
+ 
+@@ -9,10 +12,13 @@ func NewMetrics() *Metrics {
+ }
+ 
+ func (m *Metrics) Inc(k string) {
+-	// BUG: data race when called concurrently from workers!
++	m.mu.Lock()
++	defer m.mu.Unlock()
+ 	m.counts[k]++
+ }
+ 
+ func (m *Metrics) Get(k string) int {
++	m.mu.RLock()
++	defer m.mu.RUnlock()
+ 	return m.counts[k]
+-}
++}
+\ No newline at end of file
+diff --git a/pool.go b/pool.go
+index 3ffdd84..7d69278 100644
+--- a/pool.go
++++ b/pool.go
+@@ -8,11 +8,13 @@ import (
+ var ErrClosed = errors.New(&quot;pool closed&quot;)
+ 
+ type Pool struct {
+-	workers int
+-	queue   chan func()
+-	wg      sync.WaitGroup
+-	metrics *Metrics
+-	closed  bool
++	workers      int
++	queue        chan func()
++	wg           sync.WaitGroup
++	metrics      *Metrics
++	mu           sync.Mutex
++	closed       bool
++	shutdownOnce sync.Once
+ }
+ 
+ func NewPool(workers, queueCap int) *Pool {
+@@ -41,7 +43,12 @@ func NewPool(workers, queueCap int) *Pool {
+ }
+ 
+ func (p *Pool) Submit(job func()) error {
+-	// BUG: races with Shutdown() -&gt; send on closed channel panic or drops jobs!
++	// Hold mu across the check and the send so Shutdown cannot
++	// close(p.queue) between them (no send-on-closed-channel panic,
++	// no lost jobs). Workers do not acquire mu, so a blocked send
++	// on a full queue still makes progress as workers drain it.
++	p.mu.Lock()
++	defer p.mu.Unlock()
+ 	if p.closed {
+ 		return ErrClosed
+ 	}
+@@ -50,12 +57,20 @@ func (p *Pool) Submit(job func()) error {
+ }
+ 
+ func (p *Pool) Shutdown() {
+-	// BUG: Wait() BEFORE close(queue) deadlocks forever; and unsynchronized p.closed race!
+-	p.closed = true
+-	p.wg.Wait()
+-	close(p.queue)
++	// sync.Once makes Shutdown idempotent and safe for concurrent
++	// callers: only the first call closes the queue; all callers
++	// block until that call (including wg.Wait) finishes.
++	p.shutdownOnce.Do(func() {
++		p.mu.Lock()
++		p.closed = true
++		close(p.queue)
++		p.mu.Unlock()
++		// Close first, then wait: workers drain the remaining
++		// buffered jobs via range, then exit.
++		p.wg.Wait()
++	})
+ }
+ 
+ func (p *Pool) Completed() int {
+ 	return p.metrics.Get(&quot;done&quot;)
+-}
++}
+\ No newline at end of file
+</pre></details><details><summary>tool trajectory (6 turns)</summary><pre>[
+ {
+  &quot;turn&quot;: 1,
+  &quot;wall_s&quot;: 7.86,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Fixing your concurrency races and shutdown drain \u2014 hunting the data races and channel panics.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;list_files&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;go.mod\nmetrics.go\npool.go\npool_public_test.go&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 2,
+  &quot;wall_s&quot;: 2.97,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;metrics.go&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: package pool\n2: \n3: type Metrics struct {\n4: \tcounts map[string]int\n5: }\n6: \n7: func NewMetrics() *Metrics {\n8: \treturn &amp;Metrics{counts: make(map[string]int)}\n9: }\n10: \n11: func (m *Metrics) Inc(k string) {\n12: \t// BUG: data race when called concurrently from workers!\n13: \tm.counts[k]++\n14: }\n15:&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;pool.go&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: package pool\n2: \n3: import (\n4: \t\&quot;errors\&quot;\n5: \t\&quot;sync\&quot;\n6: )\n7: \n8: var ErrClosed = errors.New(\&quot;pool closed\&quot;)\n9: \n10: type Pool struct {\n11: \tworkers int\n12: \tqueue   chan func()\n13: \twg      sync.WaitGroup\n14: \tmetrics *Metrics\n15: \tclosed  bool\n16: }\n17: \n18: func NewPool(workers, queueCap int) *P&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;pool_public_test.go&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: package pool\n2: \n3: import (\n4: \t\&quot;sync/atomic\&quot;\n5: \t\&quot;testing\&quot;\n6: )\n7: \n8: func TestPublicPoolDrain(t *testing.T) {\n9: \tp := NewPool(4, 16)\n10: \tvar ran atomic.Int64\n11: \tfor i := 0; i &lt; 30; i++ {\n12: \t\tif err := p.Submit(func() { ran.Add(1) }); err != nil {\n13: \t\t\tt.Fatalf(\&quot;submit failed: %v\&quot;, err&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;go.mod&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: module pool\n2: \n3: go 1.22&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 3,
+  &quot;wall_s&quot;: 24.92,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Found the unsynchronized map and the close-before-wait deadlock \u2014 now patching both files.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;metrics.go&quot;,
+     &quot;content&quot;: &quot;package pool\n\nimport \&quot;sync\&quot;\n\ntype Metrics struct {\n\tmu     sync.RWMutex\n\tcounts map[string]int\n}\n\nfunc NewMetrics() *Metrics {\n\treturn &amp;Metrics{counts: make(map[string]int)}\n}\n\nfunc (m *Metrics) Inc(k string) {\n\tm.mu.Lock()\n\tdefer m.mu.Unlock()\n\tm.counts[k]++\n}\n\nfunc (m *Metrics) Get(k string) int {\n\tm.mu.RLock()\n\tdefer m.mu.RUnlock()\n\treturn m.counts[k]\n}&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote metrics.go (358 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 4,
+  &quot;wall_s&quot;: 33.37,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;pool.go&quot;,
+     &quot;content&quot;: &quot;package pool\n\nimport (\n\t\&quot;errors\&quot;\n\t\&quot;sync\&quot;\n)\n\nvar ErrClosed = errors.New(\&quot;pool closed\&quot;)\n\ntype Pool struct {\n\tworkers      int\n\tqueue        chan func()\n\twg           sync.WaitGroup\n\tmetrics      *Metrics\n\tmu           sync.Mutex\n\tclosed       bool\n\tshutdownOnce sync.Once\n}\n\nfunc NewPool(workers, queueCap int) *Pool {\n\tif workers &lt; 1 {\n\t\tworkers = 1\n\t}\n\tif queueCap &lt; 1 {\n\t\tqueueCap = 1\n\t}\n\tp := &amp;Pool{\n\t\tworkers: workers,\n\t\tqueue:   make(chan func(), queueCap),\n\t\tmetrics: NewMetrics(),\n\t}\n\tfor i := 0; i &lt; workers; i++ {\n\t\tp.wg.Add(1)\n\t\tgo func() {\n\t\t\tdefer p.wg.Done()\n\t\t\tfor job := range p.queue {\n\t\t\t\tjob()\n\t\t\t\tp.metrics.Inc(\&quot;done\&quot;)\n\t\t\t}\n\t\t}()\n\t}\n\treturn p\n}\n\nfunc (p *Pool) Submit(job func()) error {\n\t// Hold mu across the check and the send so Shutdown cannot\n\t// close(p.queue) between them (no send-on-closed-channel panic,\n\t// no lost jobs). Workers do not acquire mu, so a blocked send\n\t// on a full queue still makes progress as workers drain it.\n\tp.mu.Lock()\n\tdefer p.mu.Unlock()\n\tif p.closed {\n\t\treturn ErrClosed\n\t}\n\tp.queue &lt;- job\n\treturn nil\n}\n\nfunc (p *Pool) Shutdown() {\n\t// sync.Once makes Shutdown idempotent and safe for concurrent\n\t// callers: only the first call closes the queue; all callers\n\t// block until that call (including wg.Wait) finishes.\n\tp.shutdownOnce.Do(func() {\n\t\tp.mu.Lock()\n\t\tp.closed = true\n\t\tclose(p.queue)\n\t\tp.mu.Unlock()\n\t\t// Close first, then wait: workers drain the remaining\n\t\t// buffered jobs via range, then exit.\n\t\tp.wg.Wait()\n\t})\n}\n\nfunc (p *Pool) Completed() int {\n\treturn p.metrics.Get(\&quot;done\&quot;)\n}&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote pool.go (1548 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 5,
+  &quot;wall_s&quot;: 9.17,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;run_tests&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;[exit=0 in 1.43s]\n=== RUN   TestPublicPoolDrain\n--- PASS: TestPublicPoolDrain (0.00s)\nPASS\nok  \tpool\t1.006s&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 6,
+  &quot;wall_s&quot;: 21.72,
+  &quot;finish&quot;: &quot;stop&quot;,
+  &quot;content_preview&quot;: &quot;Fixed concurrency bugs in `metrics.go` and `pool.go`:\n\n* **Metrics:** Added `sync.RWMutex` guarding the `counts` map; `Inc` uses a write lock and `Get` uses a read lock, eliminating concurrent-access data races.\n* **Pool.Submit:** Holds `p.mu` across both the `closed` check and the channel send, preventing a `send-on-closed-channel` panic or lost job when racing with `Shutdown`.\n* **Pool.Shutdown:&quot;,
+  &quot;calls&quot;: []
+ }
+]</pre></details></div></div></div></section><section class='task' id='a4_protocol_compat'><div class='thdr'><h2>[A] a4_protocol_compat — Wire Protocol v2 + Streaming Frame Codec (Python)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (3/3)</span> <span class='muted'>2,568 tok &middot; 75.8s</span> <span class='muted'>&middot; 5 turns, 0 tool errs</span></div><div class='diag'>All checks passed.</div><details><summary>final diff (3590 chars)</summary><pre>diff --git a/wire/codec.py b/wire/codec.py
+index 156dcb9..4116c2f 100644
+--- a/wire/codec.py
++++ b/wire/codec.py
+@@ -1,16 +1,78 @@
+-&quot;&quot;&quot;Unified codec supporting v1 and v2 frames (TODO: add v2 + streaming decoder!).&quot;&quot;&quot;
+-from wire.v1 import FrameError, encode_v1, decode_v1
++&quot;&quot;&quot;Unified codec supporting v1 and v2 frames.&quot;&quot;&quot;
++import struct
++import zlib
++
++from wire.v1 import FrameError, encode_v1, decode_v1, MAGIC_V1, MAGIC_V2
++
++__all__ = [&quot;encode_frame&quot;, &quot;decode_stream&quot;, &quot;FrameError&quot;]
++
++# v2 header: [version=2 (1B)][flags (1B)][body_len (4B BE)][crc32 (4B BE)]
++_V2_HEADER = struct.Struct(&quot;&gt;BBII&quot;)
++_V1_HEADER_SIZE = 5
++_V2_HEADER_SIZE = _V2_HEADER.size  # 10
++_FLAG_COMPRESSED = 0x01
++_KNOWN_FLAGS_MASK = 0x01
+ 
+ 
+ def encode_frame(payload: bytes, *, version: int = 1, compress: bool = False) -&gt; bytes:
+-    # TODO: support version=2 with zlib compression flag (flags byte bit 0) + CRC32 checksum!
+-    # V2 layout required by spec:
+-    #   [version=2 (1B)][flags (1B, bit 0 = zlib compressed)][length (4B BE)][crc32 of raw payload (4B BE)][body]
+-    if version != 1:
+-        raise NotImplementedError(&quot;v2 not implemented&quot;)
+-    return encode_v1(payload)
++    if version == 1:
++        if compress:
++            raise ValueError(&quot;compress=True is not supported for version=1&quot;)
++        return encode_v1(payload)
++    if version == 2:
++        if compress:
++            body = zlib.compress(payload)
++            flags = _FLAG_COMPRESSED
++        else:
++            body = payload
++            flags = 0
++        crc = zlib.crc32(payload) &amp; 0xFFFFFFFF
++        return _V2_HEADER.pack(MAGIC_V2, flags, len(body), crc) + body
++    raise ValueError(f&quot;unknown version {version!r}&quot;)
++
++
++def _decode_v2(buf: bytes) -&gt; tuple[bytes, bytes]:
++    &quot;&quot;&quot;Decode one v2 frame from the front of *buf*.
++
++    Returns (raw_payload, remaining_buf). Raises FrameError on any
++    truncation, unknown flag, bad zlib body, or CRC mismatch.
++    &quot;&quot;&quot;
++    if len(buf) &lt; _V2_HEADER_SIZE:
++        raise FrameError(&quot;truncated v2 header&quot;)
++    ver, flags, body_len, crc = _V2_HEADER.unpack_from(buf, 0)
++    if ver != MAGIC_V2:
++        raise FrameError(f&quot;bad version {ver}&quot;)
++    if flags &amp; ~_KNOWN_FLAGS_MASK:
++        raise FrameError(f&quot;unknown flags {flags:#04x}&quot;)
++    if len(buf) &lt; _V2_HEADER_SIZE + body_len:
++        raise FrameError(&quot;truncated v2 body&quot;)
++    body = buf[_V2_HEADER_SIZE : _V2_HEADER_SIZE + body_len]
++    rest = buf[_V2_HEADER_SIZE + body_len :]
++    if flags &amp; _FLAG_COMPRESSED:
++        try:
++            raw = zlib.decompress(body)
++        except zlib.error as exc:
++            raise FrameError(f&quot;bad zlib body: {exc}&quot;) from exc
++    else:
++        raw = body
++    if zlib.crc32(raw) &amp; 0xFFFFFFFF != crc:
++        raise FrameError(&quot;v2 CRC32 mismatch&quot;)
++    return raw, rest
+ 
+ 
+ def decode_stream(chunks: list[bytes]) -&gt; list[tuple[int, bytes]]:
+     &quot;&quot;&quot;Decode concatenated v1 and/or v2 frames arriving across arbitrary byte chunks -&gt; [(version, payload), ...].&quot;&quot;&quot;
+-    raise NotImplementedError(&quot;decode_stream not implemented&quot;)
++    buf = b&quot;&quot;.join(chunks)
++    results: list[tuple[int, bytes]] = []
++    while buf:
++        version = buf[0]
++        if version == MAGIC_V1:
++            # decode_v1 validates header length, version, and truncation.
++            payload, buf = decode_v1(buf)
++            results.append((1, payload))
++        elif version == MAGIC_V2:
++            payload, buf = _decode_v2(buf)
++            results.append((2, payload))
++        else:
++            raise FrameError(f&quot;unknown version {version}&quot;)
++    return results
+\ No newline at end of file
+</pre></details><details><summary>tool trajectory (5 turns)</summary><pre>[
+ {
+  &quot;turn&quot;: 1,
+  &quot;wall_s&quot;: 2.2,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Extending the wire codec with v2 frames \u2014 first mapping the existing v1 layout.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;list_files&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;tests/test_public.py\nwire/__init__.py\nwire/codec.py\nwire/v1.py&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 2,
+  &quot;wall_s&quot;: 3.29,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;wire/codec.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;Unified codec supporting v1 and v2 frames (TODO: add v2 + streaming decoder!).\&quot;\&quot;\&quot;\n2: from wire.v1 import FrameError, encode_v1, decode_v1\n3: \n4: \n5: def encode_frame(payload: bytes, *, version: int = 1, compress: bool = False) -&gt; bytes:\n6:     # TODO: support version=2 with zlib compression fl&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;wire/v1.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;V1 wire framing codec: [version=1 (1B)][length (4B BE)][payload].\&quot;\&quot;\&quot;\n2: import struct\n3: \n4: MAGIC_V1 = 1\n5: MAGIC_V2 = 2\n6: \n7: \n8: class FrameError(ValueError):\n9:     pass\n10: \n11: \n12: def encode_v1(payload: bytes) -&gt; bytes:\n13:     return struct.pack(\&quot;&gt;BI\&quot;, MAGIC_V1, len(payload)) + paylo&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;wire/__init__.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;tests/test_public.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: import unittest\n2: from wire.codec import encode_frame, decode_stream\n3: from wire.v1 import encode_v1\n4: \n5: \n6: class TestPublicWire(unittest.TestCase):\n7:     def test_v1_and_v2_roundtrip(self):\n8:         b1 = encode_frame(b\&quot;hello\&quot;, version=1)\n9:         b2 = encode_frame(b\&quot;hello \&quot; * 40, vers&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 3,
+  &quot;wall_s&quot;: 36.5,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;v1 is a simple 5-byte header; v2 adds flags, CRC32 and optional zlib. Implementing both encode and streaming decode now.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;wire/codec.py&quot;,
+     &quot;content&quot;: &quot;\&quot;\&quot;\&quot;Unified codec supporting v1 and v2 frames.\&quot;\&quot;\&quot;\nimport struct\nimport zlib\n\nfrom wire.v1 import FrameError, encode_v1, decode_v1, MAGIC_V1, MAGIC_V2\n\n__all__ = [\&quot;encode_frame\&quot;, \&quot;decode_stream\&quot;, \&quot;FrameError\&quot;]\n\n# v2 header: [version=2 (1B)][flags (1B)][body_len (4B BE)][crc32 (4B BE)]\n_V2_HEADER = struct.Struct(\&quot;&gt;BBII\&quot;)\n_V1_HEADER_SIZE = 5\n_V2_HEADER_SIZE = _V2_HEADER.size  # 10\n_FLAG_COMPRESSED = 0x01\n_KNOWN_FLAGS_MASK = 0x01\n\n\ndef encode_frame(payload: bytes, *, version: int = 1, compress: bool = False) -&gt; bytes:\n    if version == 1:\n        if compress:\n            raise ValueError(\&quot;compress=True is not supported for version=1\&quot;)\n        return encode_v1(payload)\n    if version == 2:\n        if compress:\n            body = zlib.compress(payload)\n            flags = _FLAG_COMPRESSED\n        else:\n            body = payload\n            flags = 0\n        crc = zlib.crc32(payload) &amp; 0xFFFFFFFF\n        return _V2_HEADER.pack(MAGIC_V2, flags, len(body), crc) + body\n    raise ValueError(f\&quot;unknown version {version!r}\&quot;)\n\n\ndef _decode_v2(buf: bytes) -&gt; tuple[bytes, bytes]:\n    \&quot;\&quot;\&quot;Decode one v2 frame from the front of *buf*.\n\n    Returns (raw_payload, remaining_buf). Raises FrameError on any\n    truncation, unknown flag, bad zlib body, or CRC mismatch.\n    \&quot;\&quot;\&quot;\n    if len(buf) &lt; _V2_HEADER_SIZE:\n        raise FrameError(\&quot;truncated v2 header\&quot;)\n    ver, flags, body_len, crc = _V2_HEADER.unpack_from(buf, 0)\n    if ver != MAGIC_V2:\n        raise FrameError(f\&quot;bad version {ver}\&quot;)\n    if flags &amp; ~_KNOWN_FLAGS_MASK:\n        raise FrameError(f\&quot;unknown flags {flags:#04x}\&quot;)\n    if len(buf) &lt; _V2_HEADER_SIZE + body_len:\n        raise FrameError(\&quot;truncated v2 body\&quot;)\n    body = buf[_V2_HEADER_SIZE : _V2_HEADER_SIZE + body_len]\n    rest = buf[_V2_HEADER_SIZE + body_len :]\n    if flags &amp; _FLAG_COMPRESSED:\n        try:\n            raw = zlib.decompress(body)\n        except zlib.error as exc:\n            raise FrameError(f\&quot;bad zlib body: {exc}\&quot;) from exc\n    else:\n        raw = body\n    if zlib.crc32(raw) &amp; 0xFFFFFFFF != crc:\n        raise FrameError(\&quot;v2 CRC32 mismatch\&quot;)\n    return raw, rest\n\n\ndef decode_stream(chunks: list[bytes]) -&gt; list[tuple[int, bytes]]:\n    \&quot;\&quot;\&quot;Decode concatenated v1 and/or v2 frames arriving across arbitrary byte chunks -&gt; [(version, payload), ...].\&quot;\&quot;\&quot;\n    buf = b\&quot;\&quot;.join(chunks)\n    results: list[tuple[int, bytes]] = []\n    while buf:\n        version = buf[0]\n        if version == MAGIC_V1:\n            # decode_v1 validates header length, version, and truncation.\n            payload, buf = decode_v1(buf)\n            results.append((1, payload))\n        elif version == MAGIC_V2:\n            payload, buf = _decode_v2(buf)\n            results.append((2, payload))\n        else:\n            raise FrameError(f\&quot;unknown version {version}\&quot;)\n    return results&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote wire/codec.py (2793 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 4,
+  &quot;wall_s&quot;: 12.98,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;run_tests&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;[exit=0 in 0.04s]\n.\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 5,
+  &quot;wall_s&quot;: 20.76,
+  &quot;finish&quot;: &quot;stop&quot;,
+  &quot;content_preview&quot;: &quot;Implemented v2 encoding and mixed streaming decoding in `wire/codec.py`:\n\n- `encode_frame`: v1 delegates to `encode_v1` (rejecting `compress=True` with `ValueError`); v2 emits big-endian `[version][flags][body_len][crc32(raw_payload)][body]`, setting flag bit 0 and zlib-compressing when `compress=True`; unknown versions raise `ValueError`.\n- `decode_stream`: concatenates arbitrary chunks, then par&quot;,
+  &quot;calls&quot;: []
+ }
+]</pre></details></div></div></div></section><section class='task' id='a5_ts_state_machine'><div class='thdr'><h2>[A] a5_ts_state_machine — TypeScript Workflow Machine + Rollback + Undo/Redo</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (2/2)</span> <span class='muted'>2,347 tok &middot; 69.3s</span> <span class='muted'>&middot; 5 turns, 0 tool errs</span></div><div class='diag'>All checks passed.</div><details><summary>final diff (2575 chars)</summary><pre>diff --git a/src/machine.ts b/src/machine.ts
+index 15a15c3..0c0e223 100644
+--- a/src/machine.ts
++++ b/src/machine.ts
+@@ -12,6 +12,7 @@ export class WorkflowMachine {
+   transitions: Transition[];
+   maxHistory: number;
+   history: string[];
++  cursor: number;
+ 
+   constructor(initial: string, transitions: Transition[], ctx: Record&lt;string, unknown&gt; = {}, maxHistory = 10) {
+     this.state = initial;
+@@ -19,6 +20,7 @@ export class WorkflowMachine {
+     this.ctx = ctx;
+     this.maxHistory = maxHistory;
+     this.history = [initial];
++    this.cursor = 0;
+   }
+ 
+   async send(event: string): Promise&lt;string&gt; {
+@@ -26,30 +28,51 @@ export class WorkflowMachine {
+     if (!tr) {
+       throw new Error(`No transition for ${this.state} -&gt; ${event}`);
+     }
+-    // BUG: ignores guard, clears nothing on branch, updates state BEFORE onEnter (no rollback on error!)
+-    this.state = tr.to;
+-    if (tr.onEnter) await tr.onEnter(this.ctx);
++    if (tr.guard &amp;&amp; !tr.guard(this.ctx)) {
++      throw new Error(`Guard rejected ${this.state} -&gt; ${event}`);
++    }
++    const prevState = this.state;
++    try {
++      this.state = tr.to;
++      if (tr.onEnter) await tr.onEnter(this.ctx);
++    } catch (err) {
++      this.state = prevState;
++      throw err;
++    }
++    // Clear any forward redo branch when transitioning after undo.
++    if (this.cursor &lt; this.history.length - 1) {
++      this.history = this.history.slice(0, this.cursor + 1);
++    }
+     this.history.push(tr.to);
++    this.cursor += 1;
++    // Bound history to maxHistory transitions.
++    while (this.history.length &gt; this.maxHistory + 1) {
++      this.history.shift();
++      this.cursor -= 1;
++    }
++    if (this.cursor &lt; 0) this.cursor = 0;
+     return this.state;
+   }
+ 
+   undo(): string {
+-    // BUG: undo / redo cursor not implemented properly!
+-    if (this.history.length &lt;= 1) throw new Error(&quot;Nothing to undo&quot;);
+-    this.history.pop();
+-    this.state = this.history[this.history.length - 1];
++    if (!this.canUndo()) throw new Error(&quot;Nothing to undo&quot;);
++    this.cursor -= 1;
++    this.state = this.history[this.cursor];
+     return this.state;
+   }
+ 
+   redo(): string {
+-    throw new Error(&quot;redo not implemented&quot;);
++    if (!this.canRedo()) throw new Error(&quot;Nothing to redo&quot;);
++    this.cursor += 1;
++    this.state = this.history[this.cursor];
++    return this.state;
+   }
+ 
+   canUndo(): boolean {
+-    return false;
++    return this.cursor &gt; 0;
+   }
+ 
+   canRedo(): boolean {
+-    return false;
++    return this.cursor &lt; this.history.length - 1;
+   }
+-}
++}
+\ No newline at end of file
+</pre></details><details><summary>tool trajectory (5 turns)</summary><pre>[
+ {
+  &quot;turn&quot;: 1,
+  &quot;wall_s&quot;: 1.4,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Fixing the state machine \u2014 guard ordering, rollback, and bounded undo/redo history.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;list_files&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;src/machine.ts\ntests/public_test.ts&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 2,
+  &quot;wall_s&quot;: 2.75,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;src/machine.ts&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: export interface Transition {\n2:   from: string;\n3:   event: string;\n4:   to: string;\n5:   guard?: (ctx: Record&lt;string, unknown&gt;) =&gt; boolean;\n6:   onEnter?: (ctx: Record&lt;string, unknown&gt;) =&gt; Promise&lt;void&gt; | void;\n7: }\n8: \n9: export class WorkflowMachine {\n10:   state: string;\n11:   ctx: Record&lt;st&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;tests/public_test.ts&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: import assert from \&quot;node:assert/strict\&quot;;\n2: import { WorkflowMachine } from \&quot;../src/machine.ts\&quot;;\n3: \n4: async function run() {\n5:   const m = new WorkflowMachine(\n6:     \&quot;draft\&quot;,\n7:     [\n8:       { from: \&quot;draft\&quot;, event: \&quot;submit\&quot;, to: \&quot;review\&quot;, guard: (c) =&gt; Boolean(c.valid) },\n9:       { from: \&quot;&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 3,
+  &quot;wall_s&quot;: 40.66,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Current implementation drops redo data and skips guards. I&#x27;ll rebuild it around a history cursor with truncation and rollback.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;src/machine.ts&quot;,
+     &quot;content&quot;: &quot;export interface Transition {\n  from: string;\n  event: string;\n  to: string;\n  guard?: (ctx: Record&lt;string, unknown&gt;) =&gt; boolean;\n  onEnter?: (ctx: Record&lt;string, unknown&gt;) =&gt; Promise&lt;void&gt; | void;\n}\n\nexport class WorkflowMachine {\n  state: string;\n  ctx: Record&lt;string, unknown&gt;;\n  transitions: Transition[];\n  maxHistory: number;\n  history: string[];\n  cursor: number;\n\n  constructor(initial: string, transitions: Transition[], ctx: Record&lt;string, unknown&gt; = {}, maxHistory = 10) {\n    this.state = initial;\n    this.transitions = transitions;\n    this.ctx = ctx;\n    this.maxHistory = maxHistory;\n    this.history = [initial];\n    this.cursor = 0;\n  }\n\n  async send(event: string): Promise&lt;string&gt; {\n    const tr = this.transitions.find((t) =&gt; t.from === this.state &amp;&amp; t.event === event);\n    if (!tr) {\n      throw new Error(`No transition for ${this.state} -&gt; ${event}`);\n    }\n    if (tr.guard &amp;&amp; !tr.guard(this.ctx)) {\n      throw new Error(`Guard rejected ${this.state} -&gt; ${event}`);\n    }\n    const prevState = this.state;\n    try {\n      this.state = tr.to;\n      if (tr.onEnter) await tr.onEnter(this.ctx);\n    } catch (err) {\n      this.state = prevState;\n      throw err;\n    }\n    // Clear any forward redo branch when transitioning after undo.\n    if (this.cursor &lt; this.history.length - 1) {\n      this.history = this.history.slice(0, this.cursor + 1);\n    }\n    this.history.push(tr.to);\n    this.cursor += 1;\n    // Bound history to maxHistory transitions.\n    while (this.history.length &gt; this.maxHistory + 1) {\n      this.history.shift();\n      this.cursor -= 1;\n    }\n    if (this.cursor &lt; 0) this.cursor = 0;\n    return this.state;\n  }\n\n  undo(): string {\n    if (!this.canUndo()) throw new Error(\&quot;Nothing to undo\&quot;);\n    this.cursor -= 1;\n    this.state = this.history[this.cursor];\n    return this.state;\n  }\n\n  redo(): string {\n    if (!this.canRedo()) throw new Error(\&quot;Nothing to redo\&quot;);\n    this.cursor += 1;\n    this.state = this.history[this.cursor];\n    return this.state;\n  }\n\n  canUndo(): boolean {\n    return this.cursor &gt; 0;\n  }\n\n  canRedo(): boolean {\n    return this.cursor &lt; this.history.length - 1;\n  }\n}&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote src/machine.ts (2142 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 4,
+  &quot;wall_s&quot;: 2.91,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;run_tests&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;[exit=0 in 0.06s]\n&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 5,
+  &quot;wall_s&quot;: 21.48,
+  &quot;finish&quot;: &quot;stop&quot;,
+  &quot;content_preview&quot;: &quot;Fixed `src/machine.ts` using a history cursor model:\n\n- `send()` evaluates `guard(this.ctx)` before mutating state and throws without changing state/history when rejected.\n- `send()` rolls `this.state` back to the previous state if async `onEnter` throws, leaving history/cursor unchanged.\n- `send()` truncates any forward redo branch (`history` entries after the cursor) before appending a new trans&quot;,
+  &quot;calls&quot;: []
+ }
+]</pre></details></div></div></div></section><section class='task' id='a6_perf_regression'><div class='thdr'><h2>[A] a6_perf_regression — Log Index O(N^2) Performance Regression Fix (Python)</h2></div><div class='grid'><div class='col'><h3>muse-glimmer-1.5-unbound</h3><div class='samp'><div><span class='pill pill-hi'>s1: 10.00/10 (1/1)</span> <span class='muted'>4,471 tok &middot; 65.8s</span> <span class='muted'>&middot; 7 turns, 0 tool errs</span></div><div class='diag'>All checks passed.</div><details><summary>final diff (5820 chars)</summary><pre>diff --git a/logs/index.py b/logs/index.py
+index bbc6226..54014ea 100644
+--- a/logs/index.py
++++ b/logs/index.py
+@@ -1,22 +1,119 @@
+-&quot;&quot;&quot;Log line indexer (currently suffers from O(N^2) rebuild + regex per query + unbounded cache).&quot;&quot;&quot;
++&quot;&quot;&quot;Log line indexer.
++
++Design
++------
++* Rows are grouped by level in ``ingest_many`` and buffered in an
++  unsorted per-level ``_pending`` list -- no sorting / merging is done
++  per row, so ingestion is O(batch size).
++* On the first ``search`` for a level after ingests, that level&#x27;s
++  pending rows are sorted and merged into the level&#x27;s sorted index
++  (Timsort detects the two sorted runs, so the merge is linear).
++  A parallel timestamp list is rebuilt alongside, allowing
++  ``bisect_left`` / ``bisect_right`` to slice exactly the requested
++  time range before any keyword work is done.
++* There is deliberately no query cache: a cache keyed only by query
++  parameters would go stale after an incremental ``ingest_many``.
++  Correctness after every ingest therefore follows from flushing
++  pending rows for the queried level on each search.
++&quot;&quot;&quot;
++
++from bisect import bisect_left, bisect_right
++from operator import itemgetter
++
++_ts_key = itemgetter(0)
+ 
+ 
+ class LogIndex:
+     def __init__(self) -&gt; None:
+-        self._records: list[tuple[int, str, str]] = []
+-        self._query_cache: dict = {}  # BUG: unbounded cache never invalidated on add!
++        # level -&gt; sorted list of (ts, message, message_lower)
++        self._by_level: dict[str, list[tuple[int, str, str]]] = {}
++        # level -&gt; parallel sorted list of timestamps for bisect
++        self._ts_by_level: dict[str, list[int]] = {}
++        # level -&gt; unsorted buffered rows awaiting a merge
++        self._pending: dict[str, list[tuple[int, str, str]]] = {}
+ 
++    # ------------------------------------------------------------------
++    # Ingestion
++    # ------------------------------------------------------------------
+     def ingest_many(self, rows: list[tuple[int, str, str]]) -&gt; None:
+-        # Each row: (ts, level, message)
++        &quot;&quot;&quot;Buffer a batch of ``(ts, level, message)`` rows.
++
++        O(len(rows)) only: normalise and append to per-level pending
++        lists.  Sorting/merging is deferred to the next search for
++        that level, so large batches and many small incremental
++        batches are both fast.
++        &quot;&quot;&quot;
++        pending = self._pending
+         for ts, level, msg in rows:
+-            # BUG: sorts entire list on EVERY ingested row -&gt; O(N^2 log N)!
+-            self._records.append((int(ts), str(level).upper(), str(msg)))
+-            self._records.sort(key=lambda r: r[0])
++            lvl = str(level).upper()
++            m = str(msg)
++            buf = pending.get(lvl)
++            if buf is None:
++                pending[lvl] = [(int(ts), m, m.lower())]
++            else:
++                buf.append((int(ts), m, m.lower()))
++
++    # ------------------------------------------------------------------
++    # Internal helpers
++    # ------------------------------------------------------------------
++    def _flush(self, lvl: str) -&gt; None:
++        &quot;&quot;&quot;Merge pending rows for *lvl* into its sorted index.&quot;&quot;&quot;
++        buf = self._pending.pop(lvl, None)
++        if not buf:
++            return
++        buf.sort(key=_ts_key)
++        existing = self._by_level.get(lvl)
++        if not existing:
++            self._by_level[lvl] = buf
++        else:
++            # Both runs are sorted by ts; sorted() (Timsort) merges
++            # them in linear time instead of re-sorting everything.
++            self._by_level[lvl] = sorted(existing + buf, key=_ts_key)
++        self._ts_by_level[lvl] = [r[0] for r in self._by_level[lvl]]
++
++    @property
++    def _records(self) -&gt; list[tuple[int, str, str]]:  # backwards-compat view
++        for lvl in list(self._pending):
++            self._flush(lvl)
++        merged = sorted(
++            ((ts, lvl, msg) for lvl, rows in self._by_level.items() for ts, msg, _ in rows),
++            key=_ts_key,
++        )
++        return merged
++
++    # ------------------------------------------------------------------
++    # Query
++    # ------------------------------------------------------------------
++    # Pending buffers smaller than this are scanned directly during a
++    # search (avoiding a full O(N) merge for tiny incremental ingests);
++    # larger buffers are merged into the sorted index first.
++    _FLUSH_THRESHOLD = 1024
+ 
+     def search(self, level: str, keyword: str, ts_start: int, ts_end: int) -&gt; list[tuple[int, str, str]]:
+-        lvl = level.upper()
+-        kw = keyword.lower()
+-        return [
+-            r for r in self._records
+-            if r[1] == lvl and ts_start &lt;= r[0] &lt;= ts_end and kw in r[2].lower()
+-        ]
++        lvl = str(level).upper()
++        if ts_start &gt; ts_end:
++            return []
++        ts_start = int(ts_start)
++        ts_end = int(ts_end)
++        pending = self._pending.get(lvl)
++        if pending and len(pending) &gt;= self._FLUSH_THRESHOLD:
++            self._flush(lvl)
++            pending = None
++        kw = str(keyword).lower()
++
++        hits: list[tuple[int, str, str]] = []
++        ts_list = self._ts_by_level.get(lvl)
++        if ts_list:
++            lo = bisect_left(ts_list, ts_start)
++            hi = bisect_right(ts_list, ts_end)
++            if lo &lt; hi:
++                for ts, msg, low in self._by_level[lvl][lo:hi]:
++                    if not kw or kw in low:
++                        hits.append((ts, lvl, msg))
++        if pending:
++            for ts, msg, low in pending:
++                if ts_start &lt;= ts &lt;= ts_end and (not kw or kw in low):
++                    hits.append((ts, lvl, msg))
++            if len(hits) &gt; 1:
++                hits.sort(key=_ts_key)
++        return hits
+\ No newline at end of file
+</pre></details><details><summary>tool trajectory (7 turns)</summary><pre>[
+ {
+  &quot;turn&quot;: 1,
+  &quot;wall_s&quot;: 1.19,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Fixing the quadratic ingest and stale-cache bugs \u2014 first mapping the module and its tests.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;list_files&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;logs/__init__.py\nlogs/index.py\ntests/test_public.py&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 2,
+  &quot;wall_s&quot;: 2.6,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;logs/index.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;Log line indexer (currently suffers from O(N^2) rebuild + regex per query + unbounded cache).\&quot;\&quot;\&quot;\n2: \n3: \n4: class LogIndex:\n5:     def __init__(self) -&gt; None:\n6:         self._records: list[tuple[int, str, str]] = []\n7:         self._query_cache: dict = {}  # BUG: unbounded cache never invalid&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;tests/test_public.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: import time\n2: import unittest\n3: from logs.index import LogIndex\n4: \n5: \n6: class TestPublicLogs(unittest.TestCase):\n7:     def test_ingest_and_search_fast(self):\n8:         idx = LogIndex()\n9:         rows = [(20000 - i, \&quot;ERROR\&quot; if i % 4 == 0 else \&quot;INFO\&quot;, f\&quot;worker timeout job={i};\&quot;) for i in ra&quot;
+   },
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;logs/__init__.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 3,
+  &quot;wall_s&quot;: 41.95,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Design is clear: batch pending rows per level, lazily merge with Timsort, and bisect the timestamp index for each search \u2014 no stale cache.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;write_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;logs/index.py&quot;,
+     &quot;content&quot;: &quot;\&quot;\&quot;\&quot;Log line indexer.\n\nDesign\n------\n* Rows are grouped by level in ``ingest_many`` and buffered in an\n  unsorted per-level ``_pending`` list -- no sorting / merging is done\n  per row, so ingestion is O(batch size).\n* On the first ``search`` for a level after ingests, that level&#x27;s\n  pending rows are sorted and merged into the level&#x27;s sorted index\n  (Timsort detects the two sorted runs, so the merge is linear).\n  A parallel timestamp list is rebuilt alongside, allowing\n  ``bisect_left`` / ``bisect_right`` to slice exactly the requested\n  time range before any keyword work is done.\n* There is deliberately no query cache: a cache keyed only by query\n  parameters would go stale after an incremental ``ingest_many``.\n  Correctness after every ingest therefore follows from flushing\n  pending rows for the queried level on each search.\n\&quot;\&quot;\&quot;\n\nfrom bisect import bisect_left, bisect_right\nfrom operator import itemgetter\n\n_ts_key = itemgetter(0)\n\n\nclass LogIndex:\n    def __init__(self) -&gt; None:\n        # level -&gt; sorted list of (ts, message, message_lower)\n        self._by_level: dict[str, list[tuple[int, str, str]]] = {}\n        # level -&gt; parallel sorted list of timestamps for bisect\n        self._ts_by_level: dict[str, list[int]] = {}\n        # level -&gt; unsorted buffered rows awaiting a merge\n        self._pending: dict[str, list[tuple[int, str, str]]] = {}\n\n    # ------------------------------------------------------------------\n    # Ingestion\n    # ------------------------------------------------------------------\n    def ingest_many(self, rows: list[tuple[int, str, str]]) -&gt; None:\n        \&quot;\&quot;\&quot;Buffer a batch of ``(ts, level, message)`` rows.\n\n        O(len(rows)) only: normalise and append to per-level pending\n        lists.  Sorting/merging is deferred to the next search for\n        that level, so large batches and many small incremental\n        batches are both fast.\n        \&quot;\&quot;\&quot;\n        pending = self._pending\n        for ts, level, msg in rows:\n            lvl = str(level).upper()\n            m = str(msg)\n            buf = pending.get(lvl)\n            if buf is None:\n                pending[lvl] = [(int(ts), m, m.lower())]\n            else:\n                buf.append((int(ts), m, m.lower()))\n\n    # ------------------------------------------------------------------\n    # Internal helpers\n    # ------------------------------------------------------------------\n    def _flush(self, lvl: str) -&gt; None:\n        \&quot;\&quot;\&quot;Merge pending rows for *lvl* into its sorted index.\&quot;\&quot;\&quot;\n        buf = self._pending.pop(lvl, None)\n        if not buf:\n            return\n        buf.sort(key=_ts_key)\n        existing = self._by_level.get(lvl)\n        if not existing:\n            self._by_level[lvl] = buf\n        else:\n            # Both runs are sorted by ts; sorted() (Timsort) merges\n            # them in linear time instead of re-sorting everything.\n            self._by_level[lvl] = sorted(existing + buf, key=_ts_key)\n        self._ts_by_level[lvl] = [r[0] for r in self._by_level[lvl]]\n\n    @property\n    def _records(self) -&gt; list[tuple[int, str, str]]:  # backwards-compat view\n        for lvl in list(self._pending):\n            self._flush(lvl)\n        merged = sorted(\n            ((ts, lvl, msg) for lvl, rows in self._by_level.items() for ts, msg, _ in rows),\n            key=_ts_key,\n        )\n        return merged\n\n    # ------------------------------------------------------------------\n    # Query\n    # ------------------------------------------------------------------\n    def search(self, level: str, keyword: str, ts_start: int, ts_end: int) -&gt; list[tuple[int, str, str]]:\n        lvl = str(level).upper()\n        if ts_start &gt; ts_end:\n            return []\n        self._flush(lvl)\n        ts_list = self._ts_by_level.get(lvl)\n        if not ts_list:\n            return []\n        lo = bisect_left(ts_list, int(ts_start))\n        hi = bisect_right(ts_list, int(ts_end))\n        if lo &gt;= hi:\n            return []\n        rows = self._by_level[lvl][lo:hi]\n        kw = str(keyword).lower()\n        if not kw:\n            return [(ts, lvl, msg) for ts, msg, _ in rows]\n        return [(ts, lvl, msg) for ts, msg, low in rows if kw in low]&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;wrote logs/index.py (4174 bytes)&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 4,
+  &quot;wall_s&quot;: 10.21,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Initial version defers sorting to search, but many small incremental batches would still trigger a full merge each time. Making search scan a small pending buffer directly instead.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;edit_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;logs/index.py&quot;,
+     &quot;old_text&quot;: &quot;    def search(self, level: str, keyword: str, ts_start: int, ts_end: int) -&gt; list[tuple[int, str, str]]:\n        lvl = str(level).upper()\n        if ts_start &gt; ts_end:\n            return []\n        self._flush(lvl)\n        ts_list = self._ts_by_level.get(lvl)\n        if not ts_list:\n            return []\n        lo = bisect_left(ts_list, int(ts_start))\n        hi = bisect_right(ts_list, int(ts_end))\n        if lo &gt;= hi:\n            return []\n        rows = self._by_level[lvl][lo:hi]\n        kw = str(keyword).lower()\n        if not kw:\n            return [(ts, lvl, msg) for ts, msg, _ in rows]\n        return [(ts, lvl, msg) for ts, msg, low in rows if kw in low]&quot;,
+     &quot;new_text&quot;: &quot;    # Pending buffers smaller than this are scanned directly during a\n    # search (avoiding a full O(N) merge for tiny incremental ingests);\n    # larger buffers are merged into the sorted index first.\n    _FLUSH_THRESHOLD = 1024\n\n    def search(self, level: str, keyword: str, ts_start: int, ts_end: int) -&gt; list[tuple[int, str, str]]:\n        lvl = str(level).upper()\n        if ts_start &gt; ts_end:\n            return []\n        ts_start = int(ts_start)\n        ts_end = int(ts_end)\n        pending = self._pending.get(lvl)\n        if pending and len(pending) &gt;= self._FLUSH_THRESHOLD:\n            self._flush(lvl)\n            pending = None\n        kw = str(keyword).lower()\n\n        hits: list[tuple[int, str, str]] = []\n        ts_list = self._ts_by_level.get(lvl)\n        if ts_list:\n            lo = bisect_left(ts_list, ts_start)\n            hi = bisect_right(ts_list, ts_end)\n            if lo &lt; hi:\n                for ts, msg, low in self._by_level[lvl][lo:hi]:\n                    if not kw or kw in low:\n                        hits.append((ts, lvl, msg))\n        if pending:\n            for ts, msg, low in pending:\n                if ts_start &lt;= ts &lt;= ts_end and (not kw or kw in low):\n                    hits.append((ts, lvl, msg))\n            if len(hits) &gt; 1:\n                hits.sort(key=_ts_key)\n        return hits&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;edited logs/index.py&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 5,
+  &quot;wall_s&quot;: 0.5,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;run_tests&quot;,
+    &quot;args&quot;: {},
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;[exit=0 in 0.04s]\n.\n----------------------------------------------------------------------\nRan 1 test in 0.005s\n\nOK&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 6,
+  &quot;wall_s&quot;: 4.9,
+  &quot;finish&quot;: &quot;tool_calls&quot;,
+  &quot;content_preview&quot;: &quot;Public test passes in 0.005s. Final check of the rewritten file before finishing.&quot;,
+  &quot;calls&quot;: [
+   {
+    &quot;name&quot;: &quot;read_file&quot;,
+    &quot;args&quot;: {
+     &quot;path&quot;: &quot;logs/index.py&quot;
+    },
+    &quot;ok&quot;: true,
+    &quot;output_preview&quot;: &quot;1: \&quot;\&quot;\&quot;Log line indexer.\n2: \n3: Design\n4: ------\n5: * Rows are grouped by level in ``ingest_many`` and buffered in an\n6:   unsorted per-level ``_pending`` list -- no sorting / merging is done\n7:   per row, so ingestion is O(batch size).\n8: * On the first ``search`` for a level after ingests, that lev&quot;
+   }
+  ]
+ },
+ {
+  &quot;turn&quot;: 7,
+  &quot;wall_s&quot;: 4.36,
+  &quot;finish&quot;: &quot;stop&quot;,
+  &quot;content_preview&quot;: &quot;Rewrote `logs/index.py` to fix both bugs:\n\n- **Performance (O(N\u00b2 log N) \u2192 O(batch) ingest):** `ingest_many()` now only normalises rows and appends them to per-level pending buffers \u2014 no sorting per row. Sorting/merging is deferred until a `search()` for that level, where pending rows are sorted and merged into the level&#x27;s sorted index (linear Timsort merge of two sorted runs). `search()` uses `bis&quot;,
+  &quot;calls&quot;: []
+ }
+]</pre></details></div></div></div></section></body></html>
