@@ -32,7 +32,7 @@ OUT=$(nix build --no-link --print-out-paths .#nixosConfigurations.taichi.config.
 ~/dev/llms/bin/verify-radiance --prefix "$OUT"
 
 # 4. Only if all models PASS, switch NixOS atomically
-sudo nixos-rebuild switch --flake ~/dev/homelab-estate/hosts/taichi#taichi
+nixos-rebuild switch --sudo --flake ~/dev/homelab-estate/hosts/taichi#taichi
 
 # 5. Re-verify the live canonical install
 ~/dev/llms/bin/verify-radiance && llms doctor
